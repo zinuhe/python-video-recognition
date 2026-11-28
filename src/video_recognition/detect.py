@@ -1,8 +1,10 @@
 """Run YOLO on frames and keep only people and animals."""
 
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import batched
+
+import numpy as np
 
 from .frames import Frame
 
@@ -33,9 +35,32 @@ class Detection:
 
 
 @dataclass
+class VisionCheck:
+    """What the vision model said about one doubtful frame."""
+
+    time_s: float
+    people: int
+    animals: list[str]  # free-form lowercase English nouns, e.g. "squirrel"
+    seconds: float  # how long the model took
+
+    @property
+    def labels(self) -> set[str]:
+        return ({"person"} if self.people else set()) | set(self.animals)
+
+
+@dataclass
 class FrameResult:
     time_s: float
     detections: list[Detection]  # only people and animals
+    vision: VisionCheck | None = None
+    # Kept only until the cascade has decided whether the vision model needs it.
+    image: np.ndarray | None = field(default=None, repr=False)
+
+    def best_by_label(self) -> dict[str, float]:
+        best: dict[str, float] = {}
+        for d in self.detections:
+            best[d.label] = max(best.get(d.label, 0.0), d.confidence)
+        return best
 
 
 def pick_device() -> str:
@@ -69,4 +94,5 @@ class Detector:
                 yield FrameResult(
                     time_s=frame.time_s,
                     detections=[d for d in detections if d.category],
+                    image=frame.image,
                 )

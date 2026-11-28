@@ -8,7 +8,10 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
 
 - `uv sync` — install
 - `uv run video-recognition <videos or folders> [-o out.json]` — classify
-- `uv run pytest` — tests (no model needed; they use synthetic videos)
+- `uv run video-recognition ... --vision` — cascade; needs Ollama running and
+  `ollama pull qwen3-vl:8b`
+- `uv run pytest` — tests (no YOLO or Ollama needed: synthetic videos and a
+  fake vision model)
 
 ## Architecture (`src/video_recognition/`)
 
@@ -19,8 +22,12 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   classes, grouped into the categories "person"/"animal".
 - `aggregate.py` — pure logic, per-frame detections → per-video verdict.
   Confident frames (>= high) count towards labels; frames with detections
-  between low and high are "doubtful" — the hook for the future cascade
-  with a vision model (Ollama).
+  between low and high are "doubtful". When the vision model checked a
+  doubtful frame, its answer replaces YOLO's unsure labels in that frame.
+- `vision.py` — the cascade's second stage. `apply_vision` sends doubtful
+  frames to Ollama (structured JSON output validated with Pydantic) and drops
+  each frame's image afterwards, so memory stays flat on long videos. Any
+  `VisionModel` (one `classify` method) works; tests use a fake one.
 - `cli.py` — finds videos, runs the pipeline, writes JSON; progress goes to
   stderr so stdout stays valid JSON.
 
