@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.DS_Store
+
+# Model weights are downloaded on first run
+*.pt
+
+# Local videos and results
+videos/
+results/
+*.json
+!.vscode/*.json

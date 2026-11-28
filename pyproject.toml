@@ -1,0 +1,22 @@
+[project]
+name = "video-recognition"
+version = "0.1.0"
+description = "Detect people and animals in local videos with YOLO"
+requires-python = ">=3.12"
+dependencies = [
+    "ultralytics>=8.3",
+    "opencv-python>=4.10",
+]
+
+[project.scripts]
+video-recognition = "video_recognition.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
