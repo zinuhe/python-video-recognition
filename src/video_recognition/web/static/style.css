@@ -29,7 +29,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 15px/1.45 system-ui, sans-serif;
 }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -42,7 +42,7 @@ h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
 .skip { position: absolute; left: -999px; top: .5rem; background: var(--card); padding: .4rem .8rem; z-index: 10; }
 .skip:focus { left: .5rem; }
 kbd {
-  font: .8rem ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 .35rem;
+  font: .8rem ui-monospace, monospace; padding: 0 .35rem;
   border: 1px solid var(--line); border-radius: 4px; background: var(--card);
 }
 button.seek {
@@ -92,7 +92,7 @@ form.inline { display: inline; }
 
 /* folder picker */
 dialog {
-  width: min(640px, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); padding: 0;
+  width: 640px; max-height: calc(100vh - 4rem); padding: 0;
   border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text);
 }
 dialog::backdrop { background: rgba(0, 0, 0, .45); }
@@ -105,10 +105,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
   background: var(--bg); color: var(--text); border: 1px solid var(--line); font-weight: 400; padding: .2rem .6rem;
 }
 .picker .goto { display: flex; gap: .5rem; }
-.picker .goto input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; }
+.picker .goto input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: .85rem; }
 .picker .error { margin: 0; }
 .picker .folders {
-  list-style: none; margin: 0; padding: .3rem; overflow-y: auto; height: min(20rem, 45vh);
+  list-style: none; margin: 0; padding: .3rem; overflow-y: auto; height: 20rem;
   border: 1px solid var(--line); border-radius: 8px;
 }
 .picker .folders button {
@@ -141,7 +141,7 @@ table.jobs th { color: var(--muted); font-size: .8rem; font-weight: 600; }
 table.jobs td.folder { width: 100%; }
 
 /* job page */
-.folder { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; overflow-wrap: anywhere; }
+.folder { font-family: ui-monospace, monospace; font-size: .85rem; overflow-wrap: anywhere; }
 #progress { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 #progress progress { width: 220px; }
 .tabs { display: flex; gap: .3rem; margin: .5rem 0 1rem; border-bottom: 1px solid var(--line); }
@@ -150,7 +150,7 @@ table.jobs td.folder { width: 100%; }
 .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
 .tile {
   background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
-  display: flex; flex-direction: column;
+  display: flex; flex-direction: column; position: relative;
 }
 .note { display: inline-block; margin-top: .3rem; font-size: .78rem; }
 .note.corrected { color: var(--warn); }
@@ -185,7 +185,6 @@ table.jobs td.folder { width: 100%; }
 .toolbar .check { display: flex; align-items: center; gap: .45rem; }
 button.danger { background: var(--bad); color: #fff; }
 button.danger:disabled { opacity: .45; cursor: not-allowed; }
-.tile { position: relative; }
 .tile.picked { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
 .tile .pick {
   position: absolute; top: .45rem; left: .45rem; z-index: 1; display: grid; place-items: center;
@@ -216,11 +215,3 @@ table.labels tbody th { text-align: left; }
 table.labels td, table.labels th { padding: .3rem .4rem; border-bottom: 1px solid var(--line); }
 ul.checks { list-style: none; padding: 0; margin: 0; columns: 2; font-size: .9rem; }
 ul.checks li { break-inside: avoid; padding: .1rem 0; }
-
-@media (max-width: 640px) {
-  main { padding: .8rem; }
-  .launch { grid-template-columns: 1fr; }
-  .video-head { flex-direction: column; }
-  ul.checks { columns: 1; }
-  table.jobs td:nth-child(n+5), table.jobs th:nth-child(n+5) { display: none; }
-}
