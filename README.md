@@ -1,106 +1,123 @@
 # video-recognition
 
-Detecta personas y animales en videos locales con YOLO (100 % local).
+Find the videos that actually contain a person or an animal, and skip the rest.
 
-Flujo: extraer un fotograma cada N segundos (OpenCV) → YOLO11 en cada
-fotograma → (opcional) los fotogramas dudosos van a un modelo de visión en
-Ollama → agregar por video → JSON con las etiquetas.
+Built for large folders of short clips, such as motion-triggered security camera
+recordings, where most clips are false alarms: shadows, wind or changing light. Everything runs
+locally: no video or frame ever leaves your machine.
 
-## Página web
+## How it works
+
+A video is not classified as a whole. It is sampled and checked in stages, so
+that the expensive model only looks at the hard cases:
+
+```
+video ─▶ frames (1 per second)
+          │
+          ▼
+        YOLO ── confident ──────────────────────▶ confirmed
+          │
+          └── unsure ─▶ local vision model ───────▶ confirmed / rejected
+                         (via Ollama)
+          │
+          ▼
+   per-video rule ─▶ white (keep) / discarded
+```
+
+1. **Sampling.** One frame every N seconds is read with OpenCV.
+2. **Fast detector.** [YOLO](https://docs.ultralytics.com/) checks every
+   sampled frame in milliseconds and keeps only people and animals.
+3. **Second opinion (optional).** Frames where YOLO is unsure go to a local
+   vision-language model served by [Ollama](https://ollama.com/) (Qwen3-VL by
+   default). It confirms or rejects what YOLO thought it saw, and can name
+   animals YOLO does not know.
+4. **Per-video rule.** A video is kept (**white**) only when a person or an
+   animal is seen *clearly* for several seconds in a row (5 by default), with
+   short gaps tolerated. Single blurry frames never count. Everything else is
+   **discarded**.
+
+This cascade keeps runs fast: most frames never reach the slow model, and the
+slow model is only used where it adds real value.
+
+## Features
+
+- **Web UI** to launch a scan of a folder, follow its progress, and browse the
+  results with thumbnails and a player that opens at the moment of detection.
+- **Manual review**: mark each result right or wrong and export the reviews
+  as CSV, to measure accuracy and tune the thresholds.
+- **JSON API** with interactive documentation at `/docs`.
+- **Command line** for batch runs and scripting, with a JSON report.
+- **Robust on real footage**: handles corrupt packets in camera files, times
+  out a stuck model, and saves progress after every video.
+
+## Requirements
+
+- Python 3.12+ and [uv](https://docs.astral.sh/uv/)
+- [Ollama](https://ollama.com/), only for the second-opinion stage
+- A machine with a GPU or Apple Silicon is recommended. YOLO also runs on a
+  CPU, but the vision model is slow without acceleration.
+
+## Quick start
+
+```bash
+uv sync
+```
+
+Optional: pull the vision model used for doubtful frames:
+
+```bash
+ollama pull qwen3-vl:8b-instruct
+```
+
+Start the web UI and open http://127.0.0.1:8150:
 
 ```bash
 uv run video-recognition-web
 ```
 
-Abre http://127.0.0.1:8150. Desde ahí:
-
-- **Lanzar** un análisis: pegas la ruta de una carpeta (se buscan también
-  subcarpetas) y eliges si usar el modelo de visión. Los análisis se ejecutan
-  de uno en uno en segundo plano, y la página muestra el progreso en vivo.
-- **Revisar** los resultados en pestañas *White* / *Descartados* / *Errores*,
-  con una miniatura del momento detectado.
-- **Ver** cada video con el reproductor ya situado en la racha que lo hizo
-  white, el detalle por especie y lo que respondió el modelo de visión.
-  Atajos: ← → anterior/siguiente, 1 correcto, 2 incorrecto.
-- **Marcar** cada resultado como correcto ✓ o incorrecto ✗ y exportar las
-  revisiones a CSV (`/export/reviews.csv`) para calibrar los umbrales.
-- **API JSON** en `/api/...`, documentada en http://127.0.0.1:8150/docs.
-
-Solo escucha en `127.0.0.1`. Los videos se leen en su sitio, no se copian.
-La base SQLite y las miniaturas se guardan en `data/` (otra carpeta con
-`VIDEO_RECOGNITION_DATA_DIR`). Para Ollama, levántalo antes con `ollama-up`.
-
-## Uso desde la terminal
+Or run from the command line:
 
 ```bash
-uv sync
-uv run video-recognition ~/Videos/carpeta -o results/salida.json
+uv run video-recognition /path/to/videos --vision -o results/report.json
 ```
 
-La primera ejecución descarga los pesos `yolo11n.pt` (~5 MB). En Apple
-Silicon usa `mps` automáticamente.
+YOLO weights are downloaded on the first run. Use `--help` to see every
+option, such as the sampling interval, the confidence thresholds and the
+number of seconds required.
 
-Opciones principales:
+## Output
 
-| Opción | Por defecto | Qué hace |
-|---|---|---|
-| `--every` | 1.0 | segundos entre fotogramas muestreados |
-| `--model` | `yolo11n.pt` | pesos de YOLO (`yolo11s/m/l/x.pt` son más precisos y lentos) |
-| `--low` | 0.3 | se ignoran detecciones por debajo |
-| `--high` | 0.7 | confianza que cuenta como segura |
-| `--min-seconds` | 5 | segundos seguidos que el sujeto debe verse claramente |
-| `--max-gap` | 2 | segundos sin verlo que se toleran dentro de esa racha |
-| `--vision` | apagado | manda los fotogramas dudosos al modelo de visión |
-| `--vision-model` | `qwen3-vl:8b-instruct` | modelo de Ollama |
-| `--vision-timeout` | 120 | segundos máximos de espera por fotograma |
-| `--vision-empty` | apagado | manda también los fotogramas donde YOLO no vio nada |
+Each run produces a report with the **white**, **discarded** and **error**
+lists. For every video it records which categories were found, the longest
+run in which each one was seen and where that run starts, the species
+involved, and what the vision model answered for each doubtful frame. The
+web UI shows the same information visually and stores it, together with your
+reviews, in a local SQLite database.
 
-## Cascada con modelo de visión
+## Privacy and security
 
-Requiere Ollama corriendo (`ollama-up`) y el modelo descargado
-(`ollama pull qwen3-vl:8b-instruct`). Usa la variante **instruct**: la normal
-(`qwen3-vl:8b`) es la variante "thinking", razona ~2.600 caracteres por
-fotograma aunque se le pida que no, y tarda 3–5 veces más. Un fotograma es dudoso si alguna etiqueta tiene
-confianza entre `--low` y `--high`. En esos fotogramas manda lo que diga el
-modelo de visión: lo que ve cuenta como confirmado y lo que no ve se descarta.
-Puede nombrar animales que YOLO no conoce (por ejemplo `squirrel`).
+- Models run locally: YOLO in-process, the vision model through a local Ollama
+  server.
+- The web UI listens only on `127.0.0.1`, rejects requests that come from
+  other websites, and only serves video files it has itself indexed.
+- Videos are read in place and never copied. Only small thumbnails are
+  stored.
 
-```bash
-uv run video-recognition ~/Videos/carpeta --vision -o results/salida.json
+## Project layout
+
+```
+src/video_recognition/
+  frames.py      frame sampling (OpenCV)
+  detect.py      YOLO detection
+  vision.py      vision-model second opinion (Ollama)
+  aggregate.py   per-video rule: runs, white / discarded
+  pipeline.py    one video end to end, shared by CLI and web
+  cli.py         command line
+  web/           FastAPI app: JSON API, HTML views, background worker
+tests/           unit and web tests (no models needed)
 ```
 
-Cuesta segundos por fotograma consultado, frente a milisegundos de YOLO
-(`qwen3-vl:8b` thinking: 7–14 s).
-
-Si Ollama no contesta en `--vision-timeout`, ese fotograma queda sin
-revisar. Con 3 fallos seguidos el programa se detiene, conserva los videos ya
-procesados y termina con código 2.
-
-## Regla: lista white o descartado
-
-Un video va a **white** si una persona o un animal se ve **claramente** durante
-al menos `--min-seconds` (5) **seguidos**. La racha cuenta por categoría
-(persona o animal), no por especie: una misma ardilla puede ser "bird" para
-YOLO en un fotograma y "squirrel" para el modelo de visión en el siguiente.
-Una persona y un animal no se suman. Claramente significa YOLO con
-confianza ≥ `--high`, o el modelo de visión confirmándolo en un fotograma
-dudoso; lo que solo se ve dudoso nunca cuenta. Huecos de hasta `--max-gap` (2)
-segundos sin verlo no cortan la racha (alguien que pasa detrás de un árbol).
-Todo lo demás va a **discarded**.
-
-## Salida
-
-Un JSON con `settings` (los umbrales usados), `complete` / `stopped` (si se
-procesaron todos los videos o por qué se detuvo), `white`, `discarded` y
-`errors` (videos que no se pudieron leer). Con `-o` se reescribe después de
-cada video, así que una interrupción pierde como mucho el video en curso. Por video: `categories` (las que cumplieron la
-regla), `category_runs` (racha más larga de cada categoría y dónde empieza),
-`labels` (especies de las categorías presentes: fotogramas confirmados, su
-propia racha, confianza máxima de YOLO y cuántos confirmó el modelo de
-visión), `candidates` (todo lo demás que se vio),
-`doubtful_frames_s` y `vision_checks` (qué respondió el modelo de visión).
-
-## Desarrollo
+## Development
 
 ```bash
 uv run ruff format . && uv run ruff check .
@@ -110,10 +127,14 @@ uv run ruff format . && uv run ruff check .
 uv run pytest
 ```
 
-Las pruebas no necesitan YOLO ni Ollama: usan videos sintéticos y modelos falsos.
+The tests use synthetic videos and fake models, so they need neither YOLO
+weights nor Ollama.
 
-## Próximos pasos
+## Limitations
 
-- Calibrar `--high`/`--low` con videos reales etiquetados a mano.
-- Comparar `qwen3-vl`, `gemma3` y `llama3.2-vision` en los casos dudosos.
-- Opción para mover/copiar videos a carpetas por etiqueta.
+- Accuracy depends on the footage. Very small, distant or night-time subjects
+  are often not seen clearly enough to count, by design.
+- The thresholds are a starting point. Review a sample of results in the web
+  UI and adjust them to your cameras.
+- Videos are processed one at a time, because the detector and the vision
+  model share the same GPU.
