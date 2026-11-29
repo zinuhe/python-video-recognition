@@ -1,18 +1,24 @@
 {% extends "base.html" %}
 {% from "macros.html" import status_badge %}
 {% block title %}Análisis{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/picker.js') }}" defer></script>{% endblock %}
 {% block content %}
 <section class="card" aria-labelledby="new-title">
   <h1 id="new-title">Nuevo análisis</h1>
   <form method="post" action="/jobs" class="launch" novalidate>
     <div class="field wide">
       <label for="folder">Carpeta de videos</label>
-      <input id="folder" name="folder" required autofocus value="{{ form.folder or '' }}"
-             placeholder="/Users/…/BackupBlinkOutside/24-06/24-06-17"
-             aria-describedby="folder-help{{ ' folder-error' if errors.folder }}"
-             {% if errors.folder %}aria-invalid="true"{% endif %}>
+      <div class="folder-input">
+        <input id="folder" name="folder" required value="{{ form.folder or '' }}"
+               placeholder="Elige una carpeta…" autocomplete="off"
+               data-start="{{ start_folder }}"
+               aria-describedby="folder-help{{ ' folder-error' if errors.folder }}"
+               {% if errors.folder %}aria-invalid="true"{% endif %}>
+        <button type="button" class="secondary-btn" data-open-picker aria-haspopup="dialog">Elegir…</button>
+      </div>
       {% if errors.folder %}<p id="folder-error" class="error">{{ errors.folder }}</p>{% endif %}
-      <small id="folder-help">Se busca también en subcarpetas. Los videos se leen en su sitio, no se copian.</small>
+      <small id="folder-help">Haz clic para elegirla, o pega la ruta. Se busca también en subcarpetas;
+        los videos se leen en su sitio, no se copian.</small>
     </div>
     {% set submitted = form | length > 0 %}
     <label class="check wide"><input type="checkbox" name="vision" value="true"
@@ -36,6 +42,30 @@
     <button type="submit">Analizar</button>
   </form>
 </section>
+
+<dialog id="picker" aria-labelledby="picker-title">
+  <form method="dialog" class="picker">
+    <header>
+      <h2 id="picker-title">Elegir carpeta</h2>
+      <button value="cancel" class="close" aria-label="Cerrar">×</button>
+    </header>
+    <nav class="shortcuts" aria-label="Accesos rápidos" data-shortcuts></nav>
+    <div class="goto">
+      <label for="picker-path" class="visually-hidden">Ruta</label>
+      <input id="picker-path" autocomplete="off" spellcheck="false">
+      <button type="button" data-go>Ir</button>
+    </div>
+    <p class="error" data-error role="alert" hidden></p>
+    <ul class="folders" data-folders aria-label="Subcarpetas"></ul>
+    <footer>
+      <span class="muted" data-count aria-live="polite"></span>
+      <span>
+        <button value="cancel" class="secondary-btn">Cancelar</button>
+        <button type="button" data-choose>Usar esta carpeta</button>
+      </span>
+    </footer>
+  </form>
+</dialog>
 
 <section aria-labelledby="jobs-title">
   <h2 id="jobs-title">Análisis anteriores</h2>

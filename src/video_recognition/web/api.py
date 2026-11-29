@@ -1,9 +1,12 @@
 """JSON API under /api. Documented at /docs."""
 
-from fastapi import APIRouter, status
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, status
 
 from .deps import DbDep, JobDep, VideoDep, WorkerDep
-from .models import JobCreate, JobOut, ReviewIn, VideoDetailOut, VideoOut
+from .folders import list_folder
+from .models import FolderListing, JobCreate, JobOut, ReviewIn, VideoDetailOut, VideoOut
 from .services import cancel_job, queue_job
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -47,3 +50,14 @@ def read_video(video: VideoDep) -> VideoDetailOut:
 def set_review(video: VideoDep, body: ReviewIn, db: DbDep) -> VideoOut:
     db.set_review(video.id, body.review)
     return VideoOut.model_validate(db.video(video.id))
+
+
+@router.get("/folders")
+def browse_folders(path: str = "~") -> FolderListing:
+    """Subfolders of `path` on this machine, for the folder picker."""
+    try:
+        return list_folder(Path(path))
+    except FileNotFoundError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No existe esa carpeta") from None
+    except PermissionError:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sin permiso para leer esa carpeta") from None

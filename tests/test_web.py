@@ -254,3 +254,46 @@ def test_unknown_hosts_are_rejected(client):
 def test_video_files_are_only_served_by_id(client):
     assert client.get("/videos/1/file").status_code == 404
     assert client.get("/static/../app.py").status_code == 404
+
+
+# --- folder picker ------------------------------------------------------------
+
+
+def test_folder_listing(client, tmp_path, folder):
+    (tmp_path / "videos" / "sub").mkdir()
+    (tmp_path / "videos" / ".hidden").mkdir()
+    listing = client.get("/api/folders", params={"path": str(tmp_path)}).json()
+    assert listing["path"] == str(tmp_path.resolve())
+    assert [f["name"] for f in listing["folders"]] == ["data", "videos"]
+    assert listing["video_count"] == 3  # counted one level down
+    assert listing["parent"] == str(tmp_path.resolve().parent)
+
+    inner = client.get("/api/folders", params={"path": str(folder)}).json()
+    assert [f["name"] for f in inner["folders"]] == ["sub"]  # dot folders hidden
+
+
+def test_folder_listing_errors(client, tmp_path):
+    assert client.get("/api/folders", params={"path": str(tmp_path / "nope")}).status_code == 404
+    locked = tmp_path / "locked"
+    locked.mkdir(mode=0o000)
+    try:
+        assert client.get("/api/folders", params={"path": str(locked)}).status_code == 403
+    finally:
+        locked.chmod(0o700)
+
+
+def test_video_count_stops_early(tmp_path):
+    from video_recognition.web.folders import count_videos
+
+    for i in range(5):
+        (tmp_path / f"{i}.mp4").touch()
+    (tmp_path / "a" / "b" / "c").mkdir(parents=True)
+    (tmp_path / "a" / "b" / "c" / "deep.mp4").touch()  # three levels down: not counted
+    assert count_videos(tmp_path) == 5
+    assert count_videos(tmp_path, cap=3) == 3
+
+
+def test_home_offers_the_picker_next_to_the_last_folder(client, folder):
+    assert 'data-start=""' in client.get("/").text
+    launch(client, folder)
+    assert f'data-start="{folder.parent}"' in client.get("/").text

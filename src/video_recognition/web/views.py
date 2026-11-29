@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from pydantic import ValidationError
 
 from ..pipeline import Settings
+from .db import Database
 from .deps import DbDep, JobDep, VideoDep, WorkerDep, templates
 from .models import JobCreate, Review
 from .services import cancel_job, queue_job, reviews_csv
@@ -32,11 +33,21 @@ def local_url(url: str | None, fallback: str) -> str:
     return url if url and url.startswith("/") and not url.startswith("//") else fallback
 
 
+def home_context(db: Database, form: dict | None = None, errors: dict | None = None) -> dict:
+    jobs = db.jobs()
+    return {
+        "jobs": jobs,
+        "defaults": Settings(),
+        "form": form or {},
+        "errors": errors or {},
+        # The picker opens next to the last folder scanned, the usual next pick.
+        "start_folder": str(Path(jobs[0].folder).parent) if jobs else "",
+    }
+
+
 @router.get("/", response_class=HTMLResponse)
 def home(request: Request, db: DbDep) -> HTMLResponse:
-    return templates.TemplateResponse(
-        request, "home.html", {"jobs": db.jobs(), "defaults": Settings(), "form": {}, "errors": {}}
-    )
+    return templates.TemplateResponse(request, "home.html", home_context(db))
 
 
 @router.post("/jobs", response_class=HTMLResponse)
@@ -49,7 +60,7 @@ async def create_job(request: Request, db: DbDep, worker: WorkerDep) -> Response
         return templates.TemplateResponse(
             request,
             "home.html",
-            {"jobs": db.jobs(), "defaults": Settings(), "form": form, "errors": errors},
+            home_context(db, form, errors),
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
     job = queue_job(job_request, db, worker)

@@ -83,6 +83,44 @@ button {
 button.secondary { background: transparent; color: var(--bad); border: 1px solid var(--bad); padding: .2rem .7rem; }
 form.inline { display: inline; }
 
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.secondary-btn { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+.folder-input { display: flex; gap: .5rem; }
+.folder-input input { flex: 1; min-width: 0; }
+
+/* folder picker */
+dialog {
+  width: min(640px, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); padding: 0;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text);
+}
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.picker { display: flex; flex-direction: column; gap: .7rem; padding: 1rem 1.2rem; max-height: inherit; }
+.picker header, .picker footer { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.picker h2 { margin: 0; }
+.picker .close { background: none; color: var(--muted); font-size: 1.4rem; padding: 0 .4rem; }
+.picker .shortcuts { display: flex; flex-wrap: wrap; gap: .4rem; }
+.picker .shortcuts button {
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); font-weight: 400; padding: .2rem .6rem;
+}
+.picker .goto { display: flex; gap: .5rem; }
+.picker .goto input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; }
+.picker .error { margin: 0; }
+.picker .folders {
+  list-style: none; margin: 0; padding: .3rem; overflow-y: auto; height: min(20rem, 45vh);
+  border: 1px solid var(--line); border-radius: 8px;
+}
+.picker .folders button {
+  width: 100%; text-align: left; background: none; color: var(--text); font-weight: 400;
+  padding: .35rem .6rem; border-radius: 6px;
+}
+.picker .folders button::before { content: "📁 "; }
+.picker .folders button.up::before { content: ""; }
+.picker .folders button:hover, .picker .folders button:focus-visible { background: var(--bg); }
+.picker .folders .muted { display: block; padding: .5rem; }
+.picker footer span:last-child { display: flex; gap: .5rem; }
+
 /* status pills */
 .status {
   display: inline-block; padding: .05rem .5rem; border-radius: 999px; font-size: .8rem; font-weight: 600;

@@ -31,10 +31,12 @@ class Settings:
         return asdict(self)
 
 
+def is_video(name: str) -> bool:
+    return not name.startswith(".") and Path(name).suffix.lower() in VIDEO_EXTENSIONS
+
+
 def find_videos(folder: Path) -> list[Path]:
-    return sorted(
-        f for f in folder.rglob("*") if f.suffix.lower() in VIDEO_EXTENSIONS and not f.name.startswith(".")
-    )
+    return sorted(f for f in folder.rglob("*") if is_video(f.name))
 
 
 def process_video(path: Path, detector, vision: VisionModel | None, settings: Settings) -> VideoResult:

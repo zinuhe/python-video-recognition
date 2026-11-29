@@ -67,6 +67,9 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   (exists, holds videos) and is used by both the form and the API; the form
   re-renders with per-field errors and status 422.
 - `services.py` — actions shared by both routers (queue, cancel, CSV export).
+- `folders.py` — backs the folder picker (`/api/folders`): a browser cannot
+  give a page a real folder path, so the server lists folders. Video counts
+  stop at 2 levels deep / 500 files so opening big folders stays instant.
 - `security.py` — rejects cross-site writes (Origin/Referer check);
   `TrustedHostMiddleware` blocks DNS rebinding. Tests use base_url
   `http://127.0.0.1:8150`.

@@ -154,3 +154,17 @@ class VideoDetailOut(VideoOut):
 
 class ReviewIn(BaseModel):
     review: Review | None  # null clears it
+
+
+class FolderEntry(BaseModel):
+    name: str
+    path: str
+
+
+class FolderListing(BaseModel):
+    path: str
+    parent: str | None
+    folders: list[FolderEntry]
+    video_count: int  # in this folder and two levels below
+    video_count_capped: bool  # True when there are at least this many
+    shortcuts: list[FolderEntry]
