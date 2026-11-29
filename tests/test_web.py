@@ -371,6 +371,20 @@ def test_folder_listing(client, tmp_path, folder):
     assert [f["name"] for f in inner["folders"]] == ["sub"]  # dot folders hidden
 
 
+def test_listing_says_how_many_videos_were_already_analyzed(client, tmp_path, folder):
+    other = tmp_path / "new"
+    other.mkdir()
+    write_video(other / "clip.mp4")
+    launch(client, folder)
+    run_jobs(client)
+
+    listing = client.get("/api/folders", params={"path": str(tmp_path)}).json()
+    analyzed = {f["name"]: (f["analyzed_count"], f["video_count"]) for f in listing["folders"]}
+    assert analyzed["videos"] == (3, 3)  # the broken one counts too: it was processed
+    assert analyzed["new"] == (0, 1)
+    assert (listing["analyzed_count"], listing["video_count"]) == (3, 4)
+
+
 def test_folder_listing_errors(client, tmp_path):
     assert client.get("/api/folders", params={"path": str(tmp_path / "nope")}).status_code == 404
     locked = tmp_path / "locked"
@@ -388,9 +402,10 @@ def test_video_count_stops_early(tmp_path):
         (tmp_path / f"{i}.mp4").touch()
     (tmp_path / "a" / "b" / "c").mkdir(parents=True)
     (tmp_path / "a" / "b" / "c" / "deep.mp4").touch()  # three levels down: not counted
-    assert count_videos(tmp_path) == (5, True)
-    assert count_videos(tmp_path, cap=3) == (3, False)
-    assert count_videos(tmp_path, max_dirs=1) == (5, False)  # "a" was never read
+    assert count_videos(tmp_path) == (5, 0, True)
+    assert count_videos(tmp_path, cap=3) == (3, 0, False)
+    assert count_videos(tmp_path, max_dirs=1) == (5, 0, False)  # "a" was never read
+    assert count_videos(tmp_path, analyzed={str(tmp_path / "1.mp4")}).analyzed == 1
 
 
 def test_each_subfolder_shows_its_count(client, tmp_path):

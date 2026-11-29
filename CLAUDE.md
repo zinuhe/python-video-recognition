@@ -92,6 +92,10 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   ~150 ms; a camera archive month (~30 day folders) is always counted fully.
   `picker.js` sorts the list client-side by name (numeric-aware) or by count
   (most first); the choice is kept in localStorage.
+  Each count also says how many of those videos are already in the database
+  (`analyzed_count`, matched by path against `db.analyzed_paths()`, from any
+  job); the picker shows a green check when all are analyzed, orange when
+  only some (or the count stopped early), nothing when none.
 - `security.py` — rejects cross-site writes (Origin/Referer check);
   `TrustedHostMiddleware` blocks DNS rebinding. Tests use base_url
   `http://127.0.0.1:8150`.

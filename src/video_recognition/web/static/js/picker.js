@@ -39,11 +39,27 @@ function countText({ video_count: n, video_count_capped: capped }) {
   return String(n);
 }
 
+// Analysis state: "all" (every video found was analyzed: green check),
+// "some" (orange check) or "none". A count that stopped early cannot
+// promise "all".
+function analysis({ video_count: n, video_count_capped: capped, analyzed_count: done }) {
+  if (!done) return "none";
+  return done >= n && !capped ? "all" : "some";
+}
+
+const ANALYSIS_TEXT = {
+  all: () => "todos analizados",
+  some: (f) => `${f.analyzed_count} de ${countText(f)} analizados`,
+  none: () => "",
+};
+
 function videoCount(listing) {
   if (listing.video_count_capped && !listing.video_count) return "Demasiadas subcarpetas para contar los videos";
   if (listing.video_count === 0) return "Sin videos aquí";
   const plural = listing.video_count === 1 && !listing.video_count_capped ? "" : "s";
-  return `${countText(listing)} video${plural} aquí y en sus subcarpetas`;
+  const where = listing.analyzed_count ? "" : " aquí y en sus subcarpetas";
+  const done = listing.analyzed_count ? ` · ${listing.analyzed_count} ya analizados` : "";
+  return `${countText(listing)} video${plural}${where}${done}`;
 }
 
 async function show(path) {
@@ -83,8 +99,14 @@ function render() {
     badge.className = folder.video_count ? "count" : "count none";
     badge.textContent = countText(folder);
     badge.title = "Videos en esta carpeta y dos niveles de subcarpetas";
-    b.append(badge);
-    b.setAttribute("aria-label", `${folder.name}, ${countText(folder)} videos`);
+    const state = analysis(folder);
+    const mark = document.createElement("span");
+    mark.className = `done ${state}`;
+    mark.textContent = state === "none" ? "" : "✓";
+    mark.title = ANALYSIS_TEXT[state](folder);
+    b.append(mark, badge);
+    const label = [`${folder.name}, ${countText(folder)} videos`, ANALYSIS_TEXT[state](folder)];
+    b.setAttribute("aria-label", label.filter(Boolean).join(", "));
     items.push(b);
   }
   if (!current.folders.length) {

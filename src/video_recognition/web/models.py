@@ -194,6 +194,7 @@ class FolderEntry(BaseModel):
     path: str
     video_count: int | None = None  # videos in it and two levels below (subfolders only)
     video_count_capped: bool = False  # True when the count stopped early: at least this many
+    analyzed_count: int | None = None  # of those videos, how many were already analyzed
 
 
 class FolderListing(BaseModel):
@@ -202,6 +203,7 @@ class FolderListing(BaseModel):
     folders: list[FolderEntry]
     video_count: int  # in this folder and three levels below
     video_count_capped: bool  # True when the count stopped early: at least this many
+    analyzed_count: int
     shortcuts: list[FolderEntry]
 
 

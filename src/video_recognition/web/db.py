@@ -167,6 +167,11 @@ class Database:
             rows = db.execute("SELECT * FROM videos WHERE job_id = ? ORDER BY name", (job_id,)).fetchall()
         return [Video.from_row(r) for r in rows]
 
+    def analyzed_paths(self) -> set[str]:
+        """Paths of every video processed by any job (to mark folders as done)."""
+        with self._connect() as db:
+            return {row["path"] for row in db.execute("SELECT DISTINCT path FROM videos")}
+
     def mark_deleted(self, video_id: int) -> None:
         with self._connect() as db:
             db.execute("UPDATE videos SET deleted_at = ? WHERE id = ?", (now(), video_id))

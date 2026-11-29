@@ -54,10 +54,11 @@ def set_review(video: VideoDep, body: ReviewIn, db: DbDep) -> VideoOut:
 
 
 @router.get("/folders")
-def browse_folders(path: str = "~") -> FolderListing:
-    """Subfolders of `path` on this machine, for the folder picker."""
+def browse_folders(db: DbDep, path: str = "~") -> FolderListing:
+    """Subfolders of `path` on this machine, for the folder picker, with how
+    many of their videos were already analyzed."""
     try:
-        return list_folder(Path(path))
+        return list_folder(Path(path), analyzed=db.analyzed_paths())
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No existe esa carpeta") from None
     except PermissionError:

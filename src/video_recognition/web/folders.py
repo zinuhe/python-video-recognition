@@ -6,8 +6,11 @@ server, which runs on the same machine, to list folders instead.
 """
 
 import os
+from collections.abc import Container
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 from ..pipeline import is_video
 from .models import FolderEntry, FolderListing
@@ -22,17 +25,29 @@ COUNT_MAX_DIRS = 200
 SYSTEM_VOLUMES = {"Recovery", "Preboot", "VM", "Update"}
 
 
+class VideoCount(NamedTuple):
+    videos: int
+    analyzed: int  # how many of them are already in the database
+    complete: bool  # False when counting stopped early ("at least")
+
+
 def count_videos(
-    folder: Path, depth: int = COUNT_DEPTH, cap: int = COUNT_CAP, max_dirs: int = COUNT_MAX_DIRS
-) -> tuple[int, bool]:
-    """Videos in `folder` and up to `depth` levels below it, and whether the
-    count is complete: it stops at `cap` videos or `max_dirs` folders read."""
-    count = 0
+    folder: Path,
+    depth: int = COUNT_DEPTH,
+    cap: int = COUNT_CAP,
+    max_dirs: int = COUNT_MAX_DIRS,
+    analyzed: Container[str] = frozenset(),
+) -> VideoCount:
+    """Videos in `folder` and up to `depth` levels below it, and how many of
+    them are in `analyzed` (paths). Stops at `cap` videos or `max_dirs`
+    folders read."""
+    count = done = 0
     dirs_read = 0
     pending = [(folder, 0)]
     while pending:
         if count >= cap or dirs_read >= max_dirs:
-            return min(count, cap), False
+            # The cap is checked per folder, so trim what the last one added.
+            return VideoCount(min(count, cap), min(done, cap), complete=False)
         current, level = pending.pop()
         dirs_read += 1
         try:
@@ -42,11 +57,12 @@ def count_videos(
                         continue
                     if entry.is_file(follow_symlinks=False) and is_video(entry.name):
                         count += 1
+                        done += entry.path in analyzed
                     elif level < depth and entry.is_dir(follow_symlinks=False):
                         pending.append((Path(entry.path), level + 1))
         except OSError:
             continue  # unreadable subfolder: skip it
-    return min(count, cap), count < cap
+    return VideoCount(count, done, complete=True)
 
 
 def subfolders(folder: Path) -> list[Path]:
@@ -65,27 +81,35 @@ def shortcuts() -> list[FolderEntry]:
     return [FolderEntry(name=name, path=str(path)) for name, path in candidates if path.is_dir()]
 
 
-def list_folder(path: Path) -> FolderListing:
-    """Raises FileNotFoundError or PermissionError."""
+def list_folder(path: Path, analyzed: Container[str] = frozenset()) -> FolderListing:
+    """Subfolders of `path` with their video counts; `analyzed` holds the
+    paths of videos already processed. Raises FileNotFoundError or
+    PermissionError."""
     folder = path.expanduser().resolve()
     if not folder.is_dir():
         raise FileNotFoundError(folder)
     children = subfolders(folder)  # PermissionError if unreadable
+    count = partial(count_videos, analyzed=analyzed)
     with ThreadPoolExecutor(max_workers=8) as pool:
-        child_counts = list(pool.map(count_videos, children))
+        child_counts = list(pool.map(count, children))
     # The folder's own total is its loose videos plus its subfolders' counts,
     # so it goes one level deeper than each subfolder's count at no extra cost.
-    own, _ = count_videos(folder, depth=0)
-    count = own + sum(n for n, _ in child_counts)
-    complete = all(done for _, done in child_counts)
+    own = count(folder, depth=0)
     return FolderListing(
         path=str(folder),
         parent=str(folder.parent) if folder.parent != folder else None,
         folders=[
-            FolderEntry(name=p.name, path=str(p), video_count=n, video_count_capped=not done)
-            for p, (n, done) in zip(children, child_counts, strict=True)
+            FolderEntry(
+                name=p.name,
+                path=str(p),
+                video_count=c.videos,
+                video_count_capped=not c.complete,
+                analyzed_count=c.analyzed,
+            )
+            for p, c in zip(children, child_counts, strict=True)
         ],
-        video_count=count,
-        video_count_capped=not complete,
+        video_count=own.videos + sum(c.videos for c in child_counts),
+        video_count_capped=not all(c.complete for c in child_counts),
+        analyzed_count=own.analyzed + sum(c.analyzed for c in child_counts),
         shortcuts=shortcuts(),
     )
