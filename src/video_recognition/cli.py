@@ -58,6 +58,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_TIMEOUT_S,
         help="seconds to wait per frame (default 120)",
     )
+    ap.add_argument(
+        "--no-vision-reuse",
+        dest="vision_reuse",
+        action="store_false",
+        help="ask the vision model about every doubtful frame, even nearly identical ones",
+    )
     return ap.parse_args(argv)
 
 
@@ -91,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         vision_model=args.vision_model,
         vision_empty=args.vision_empty,
         vision_timeout_s=args.vision_timeout,
+        vision_reuse=args.vision_reuse,
     )
     report: dict = {
         "settings": settings.to_dict(),
@@ -123,7 +130,9 @@ def main(argv: list[str] | None = None) -> int:
             tags = f"WHITE {runs} ({species})"
         else:
             tags = "discarded"
-        checked = f", {len(result.vision_checks)} checked by vision" if vision else ""
+        asked = sum(c.reused_from_s is None for c in result.vision_checks)
+        reused = len(result.vision_checks) - asked
+        checked = f", {asked} asked to vision, {reused} reused" if vision else ""
         print(
             f"[{i}/{len(videos)}] {path.name}: {tags} "
             f"({result.frames_sampled} frames, {len(result.doubtful_frames_s)} doubtful{checked}, "

@@ -22,6 +22,7 @@ class Settings:
     vision_model: str = DEFAULT_MODEL
     vision_empty: bool = False
     vision_timeout_s: float = DEFAULT_TIMEOUT_S
+    vision_reuse: bool = True  # reuse answers for nearly identical frames
 
     @property
     def thresholds(self) -> Thresholds:
@@ -44,5 +45,7 @@ def process_video(path: Path, detector, vision: VisionModel | None, settings: Se
     the vision model keeps failing."""
     info = video_info(path)
     frames = detector.detect(sample_frames(path, settings.every_s))
-    frames = apply_vision(frames, vision, settings.high, include_empty=settings.vision_empty)
+    frames = apply_vision(
+        frames, vision, settings.high, include_empty=settings.vision_empty, reuse=settings.vision_reuse
+    )
     return aggregate(str(path), info.duration_s, frames, settings.thresholds, every_s=settings.every_s)

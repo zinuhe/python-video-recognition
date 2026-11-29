@@ -70,7 +70,19 @@ def clock(seconds: float) -> str:
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
+def duration(seconds: float | None) -> str:
+    """Human duration: '45 s', '12 min', '1 h 05 min'."""
+    seconds = round(seconds or 0)
+    if seconds < 60:
+        return f"{seconds} s"
+    minutes = round(seconds / 60)
+    if minutes < 60:
+        return f"{minutes} min"
+    return f"{minutes // 60} h {minutes % 60:02d} min"
+
+
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["static_url"] = static_url
 templates.env.filters["short_datetime"] = short_datetime
 templates.env.filters["clock"] = clock
+templates.env.filters["duration"] = duration

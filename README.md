@@ -37,16 +37,21 @@ video ─▶ frames (1 per second)
    **discarded**.
 
 This cascade keeps runs fast: most frames never reach the slow model, and the
-slow model is only used where it adds real value.
+slow model is only used where it adds real value. When consecutive doubtful
+frames are nearly identical (a static scene), the model is asked once and its
+answer reused, which saves about a third of its calls on typical camera clips.
 
 ## Features
 
 - **Web UI** to launch a scan of a folder, follow its progress, and browse the
   results with thumbnails and a player that opens at the moment of detection.
-- **Manual review**: mark each result right or wrong and export the reviews
-  as CSV, to measure accuracy and tune the thresholds.
+- **Manual review**: give your own verdict on any video (it overrides the
+  automatic one) and export the reviews as CSV, to measure accuracy and tune
+  the thresholds.
 - **Clean up**: move discarded videos to the system Trash, one by one or a
   selection at once. Kept videos are never touched.
+- **Timing**: processing time per video and per scan, and an estimate of the
+  time left while a scan runs.
 - **JSON API** with interactive documentation at `/docs`.
 - **Command line** for batch runs and scripting, with a JSON report.
 - **Robust on real footage**: handles corrupt packets in camera files, times
@@ -71,11 +76,15 @@ Optional: pull the vision model used for doubtful frames:
 ollama pull qwen3-vl:8b-instruct
 ```
 
-Start the web UI and open http://127.0.0.1:8150:
+Start everything with one command. It starts Ollama if it is not running,
+serves the web UI at http://127.0.0.1:8150 and opens it in the browser;
+Ctrl-C stops the server, and Ollama too if this command started it:
 
 ```bash
 uv run video-recognition-web
 ```
+
+Use `--no-browser`, `--no-ollama` or `--port` to change that.
 
 Or run from the command line:
 

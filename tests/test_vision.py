@@ -102,7 +102,8 @@ def run(vision, frames):
             vision.current = f.time_s
             yield f
 
-    return list(apply_vision(tracked(), vision, high=0.7))
+    # Every test frame shares one image; reuse would hide the failures.
+    return list(apply_vision(tracked(), vision, high=0.7, reuse=False))
 
 
 def test_a_failed_frame_stays_unchecked_and_the_run_goes_on():
@@ -127,3 +128,61 @@ def test_failures_with_successes_between_do_not_stop_the_run():
     frames = [frame(t, ("person", 0.5)) for t in range(6)]
     out = run(FlakyVision({0, 1, 3, 4}), frames)
     assert len(out) == 6
+
+
+# --- reusing answers for nearly identical frames ---------------------------
+
+SCENE = np.random.default_rng(0).integers(0, 255, (180, 320, 3), dtype=np.uint8)
+
+
+def scene_frame(t: float, image: np.ndarray) -> FrameResult:
+    return FrameResult(time_s=t, detections=[Detection("dog", 0.5)], image=image)
+
+
+def with_subject(x: int) -> np.ndarray:
+    """The scene with a bright 40x40 square (a "subject") at column x."""
+    image = SCENE.copy()
+    image[70:110, x : x + 40] = 255
+    return image
+
+
+def test_nearly_identical_frames_reuse_the_last_answer():
+    vision = FakeVision((0, ["dog"]))
+    noisy = np.clip(SCENE.astype(int) + 3, 0, 255).astype(np.uint8)  # sensor noise, not motion
+    frames = [scene_frame(0, SCENE), scene_frame(1, SCENE.copy()), scene_frame(2, noisy)]
+    out = list(apply_vision(frames, vision, high=0.7))
+
+    assert vision.calls == 1
+    assert [f.vision.reused_from_s for f in out] == [None, 0, 0]
+    assert out[2].vision.animals == ["dog"] and out[2].vision.seconds == 0
+
+
+def test_a_moving_subject_is_asked_again():
+    vision = FakeVision((0, ["dog"]))
+    frames = [scene_frame(t, with_subject(40 + 60 * t)) for t in range(3)]
+    out = list(apply_vision(frames, vision, high=0.7))
+
+    assert vision.calls == 3
+    assert all(f.vision.reused_from_s is None for f in out)
+
+
+def test_reuse_can_be_turned_off():
+    vision = FakeVision((0, ["dog"]))
+    frames = [scene_frame(t, SCENE) for t in range(3)]
+    list(apply_vision(frames, vision, high=0.7, reuse=False))
+    assert vision.calls == 3
+
+
+def test_a_failed_frame_is_never_reused():
+    frames = [scene_frame(t, SCENE) for t in range(3)]
+    vision = FlakyVision({0})
+
+    def tracked():
+        for f in frames:
+            vision.current = f.time_s
+            yield f
+
+    out = list(apply_vision(tracked(), vision, high=0.7))
+    assert out[0].vision is None
+    assert out[1].vision.reused_from_s is None  # asked, since there was no answer to reuse
+    assert out[2].vision.reused_from_s == 1

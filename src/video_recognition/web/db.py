@@ -56,7 +56,8 @@ FINISHED = {JobStatus.DONE, JobStatus.STOPPED, JobStatus.FAILED}
 SELECT_JOBS = """
     SELECT j.*,
            (SELECT COUNT(*) FROM videos v WHERE v.job_id = j.id AND v.error IS NULL
-              AND COALESCE(v.review = 'white', v.white = 1)) AS white_count
+              AND COALESCE(v.review = 'white', v.white = 1)) AS white_count,
+           (SELECT COALESCE(SUM(v.seconds), 0) FROM videos v WHERE v.job_id = j.id) AS seconds
     FROM jobs j
 """
 # Reviews used to mean "the automatic verdict is right/wrong"; they now hold

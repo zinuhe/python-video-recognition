@@ -10,7 +10,14 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
 - `uv run video-recognition <videos or folders> [-o out.json]` — classify
 - `uv run video-recognition ... --vision` — cascade; needs Ollama running and
   `ollama pull qwen3-vl:8b`
-- `uv run video-recognition-web` — web UI on http://127.0.0.1:8150
+- `uv run video-recognition-web` — one command for the web UI
+  (`web/launcher.py`): starts Ollama if it is down (`brew services run
+  ollama`, like the user's `ollama-up`; stopped again on exit only if it
+  started it), serves http://127.0.0.1:8150 and opens the browser. If the UI
+  is already running it just opens the browser. `--no-browser`, `--no-ollama`,
+  `--port`. The user runs it as `videos-up` (in `~/.bash_aliases`). They do
+  not want it as a launchd/background service. The preview config passes
+  `--no-browser`.
 - `uv run ruff format . && uv run ruff check .` — format and lint (must pass)
 - `uv run pytest` — tests (no YOLO or Ollama needed: synthetic videos and a
   fake vision model)
@@ -36,6 +43,13 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   frames to Ollama (structured JSON output validated with Pydantic) and drops
   each frame's image afterwards, so memory stays flat on long videos. Any
   `VisionModel` (one `classify` method) works; tests use a fake one.
+  With `reuse` (default; `--no-vision-reuse` / `Settings.vision_reuse` turn it
+  off), a doubtful frame nearly identical to the last frame the model answered
+  (`fingerprint`/`nearly_identical`: 160x90 gray, <=0.1% of pixels changed by
+  >25) gets that answer with `VisionCheck.reused_from_s` set. Calibrated on
+  302 real clips: 34% fewer calls, 1 borderline verdict changed. Qwen is not
+  stable on ambiguous static frames (flips between answers on identical
+  images), so reuse also makes those runs consistent.
   Use the `-instruct` model tag: plain `qwen3-vl:8b` is the thinking variant
   and ignores `think=False`. Every request has a timeout (a stuck request
   once hung a run for an hour); 3 failures in a row raise VisionUnavailableError.
@@ -54,7 +68,7 @@ models, documented at `/docs`) and `views.py` (HTML). Every HTML action is a
 plain form POST answered with a 303 redirect, so pages work without JS;
 `static/js/` only adds live progress, seeking and shortcuts.
 
-- `app.py` — `create_app(data_dir, engines, *, start_worker, allowed_hosts)`
+- `app.py` — `create_app(data_dir, engines, *, start_worker, allowed_hosts, trash)`
   is a factory so tests get their own database and a fake engine; never
   import a global app. HTTP errors render `error.html` for browsers and JSON
   for `/api`.
@@ -73,6 +87,10 @@ plain form POST answered with a 303 redirect, so pages work without JS;
 - `security.py` — rejects cross-site writes (Origin/Referer check);
   `TrustedHostMiddleware` blocks DNS rebinding. Tests use base_url
   `http://127.0.0.1:8150`.
+- Timing: `videos.seconds` is each video's processing time; `SELECT_JOBS`
+  sums it into `Job.seconds`, and `Job.eta_s` estimates the time left from the
+  average so far (shown on the job page, updated live by `job.js`). The
+  `duration` Jinja filter and its JS twin in `job.js` format it the same way.
 - `worker.py` — one background thread runs queued jobs one at a time (YOLO
   and the vision model share the GPU). `EngineFactory` builds the per-job
   video processor; tests replace it so they need no YOLO or Ollama. Jobs left

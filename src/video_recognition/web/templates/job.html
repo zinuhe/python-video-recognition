@@ -13,6 +13,7 @@
     <span id="p-status">{{ status_badge(job.status) }}</span>
     <progress id="p-bar" max="{{ job.total or 1 }}" value="{{ job.done }}" aria-labelledby="p-count"></progress>
     <span id="p-count" aria-live="polite">{{ job.done }}/{{ job.total }} videos</span>
+    <span class="muted" id="p-eta">{% if job.eta_s %}quedan ~{{ job.eta_s | duration }}{% endif %}</span>
     <span class="muted" id="p-current">{% if job.current %}{{ job.current }}{% endif %}</span>
     {% if job.status.active %}
     <form method="post" action="/jobs/{{ job.id }}/cancel" class="inline">
@@ -26,6 +27,7 @@
     White = persona o animal visto claramente {{ job.settings.min_seconds }} s seguidos ·
     1 fotograma cada {{ job.settings.every_s }} s ·
     {% if job.settings.vision %}dudosos revisados con {{ job.settings.vision_model }}{% else %}solo YOLO{% endif %}
+    {% if job.done %}· {{ job.seconds | duration }} de análisis, {{ "%.0f" | format(job.seconds / job.done) }} s por video{% endif %}
     {% if reviewed %}· revisados a mano {{ reviewed }}, corregidos {{ corrected }}{% endif %}
   </p>
 </section>

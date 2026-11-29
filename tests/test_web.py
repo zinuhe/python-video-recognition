@@ -6,9 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from video_recognition.aggregate import aggregate
-from video_recognition.detect import Detection, FrameResult
+from video_recognition.detect import Detection, FrameResult, VisionCheck
 from video_recognition.vision import VisionUnavailableError
 from video_recognition.web.app import create_app
+from video_recognition.web.deps import duration
+from video_recognition.web.models import Job, JobStatus
 
 BASE = "http://127.0.0.1:8150"
 
@@ -83,6 +85,53 @@ def test_launch_and_run_a_job(client, folder):
     assert "b_empty.mp4" in client.get(f"/jobs/{job_id}?tab=discarded").text
     assert "cannot open video" in client.get(f"/jobs/{job_id}?tab=errors").text
     assert f'href="/jobs/{job_id}"' in client.get("/").text
+
+
+def test_processing_time_is_shown(client, folder):
+    job_id = launch(client, folder)
+    run_jobs(client)
+    job = client.get(f"/api/jobs/{job_id}").json()
+    assert job["seconds"] >= 0 and job["eta_s"] is None
+    assert "de análisis" in client.get(f"/jobs/{job_id}").text
+    video_id = client.get(f"/api/jobs/{job_id}/videos").json()[0]["id"]
+    assert "Analizado en" in client.get(f"/videos/{video_id}").text
+
+
+def test_reused_vision_answers_are_marked(tmp_path, folder):
+    def engines(settings):
+        def process(path: Path):
+            frames = [FrameResult(0, [Detection("dog", 0.5)], VisionCheck(0, 0, ["dog"], 3.2))]
+            frames += [
+                FrameResult(t, [Detection("dog", 0.5)], VisionCheck(t, 0, ["dog"], 0.0, reused_from_s=0))
+                for t in range(1, 8)
+            ]
+            return aggregate(str(path), 8, frames, settings.thresholds)
+
+        return process
+
+    with make_client(tmp_path, engines) as client:
+        job_id = launch(client, folder)
+        run_jobs(client)
+        video_id = client.get(f"/api/jobs/{job_id}/videos").json()[0]["id"]
+        page = client.get(f"/videos/{video_id}").text
+    assert "1 consulta al modelo" in page and "7 fotogramas casi idénticos" in page
+    assert page.count("igual que 0:00") == 7
+
+
+def test_time_left_is_estimated_from_the_average_so_far():
+    def job(status, done, seconds):
+        return Job(1, "/v", {}, status, 10, done, None, None, False, "", None, seconds=seconds)
+
+    assert job(JobStatus.RUNNING, 4, 40.0).eta_s == 60.0
+    assert job(JobStatus.RUNNING, 0, 0.0).eta_s is None
+    assert job(JobStatus.DONE, 10, 100.0).eta_s is None
+
+
+@pytest.mark.parametrize(
+    ("seconds", "text"), [(None, "0 s"), (42.4, "42 s"), (125, "2 min"), (3700, "1 h 02 min")]
+)
+def test_duration(seconds, text):
+    assert duration(seconds) == text
 
 
 def test_video_page_thumbnail_and_file(client, folder):

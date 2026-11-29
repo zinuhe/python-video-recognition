@@ -5,6 +5,14 @@ const STATUS_LABELS = {
 };
 const POLL_MS = 3000;
 
+// Same wording as the server's `duration` filter.
+function duration(seconds) {
+  const s = Math.round(seconds);
+  if (s < 60) return `${s} s`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+}
+
 function startPolling(box) {
   const shownDone = Number(box.dataset.done);
   const bar = document.getElementById("p-bar");
@@ -24,6 +32,7 @@ function startPolling(box) {
     bar.max = job.total || 1;
     bar.value = job.done;
     document.getElementById("p-current").textContent = job.current ?? "";
+    document.getElementById("p-eta").textContent = job.eta_s ? `quedan ~${duration(job.eta_s)}` : "";
     document.getElementById("p-reload").hidden = job.done <= shownDone;
     if (job.status !== "queued" && job.status !== "running") {
       clearInterval(timer);

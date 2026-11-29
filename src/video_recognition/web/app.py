@@ -3,7 +3,6 @@
 Runs only on this Mac (127.0.0.1). Videos are read in place, never copied.
 """
 
-import logging
 import os
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -24,7 +23,6 @@ from .services import TrashFunction, move_to_trash
 from .worker import EngineFactory, Worker
 
 DEFAULT_DATA_DIR = Path(os.environ.get("VIDEO_RECOGNITION_DATA_DIR", "data"))
-DEFAULT_PORT = 8150
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
 
 
@@ -73,11 +71,3 @@ def create_app(
     app.include_router(api.router)
     app.include_router(views.router)
     return app
-
-
-def main() -> None:
-    import uvicorn
-
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    port = int(os.environ.get("PORT", DEFAULT_PORT))
-    uvicorn.run(create_app(), host="127.0.0.1", port=port)

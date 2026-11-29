@@ -48,6 +48,14 @@ class Job:
     created_at: str
     finished_at: str | None
     white_count: int = 0
+    seconds: float = 0.0  # processing time of the videos done so far
+
+    @property
+    def eta_s(self) -> float | None:
+        """Rough time left, from the average so far; None when unknown."""
+        if not self.status.active or not self.done or self.done >= self.total:
+            return None
+        return self.seconds / self.done * (self.total - self.done)
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Self:
@@ -149,6 +157,8 @@ class JobOut(BaseModel):
     created_at: str
     finished_at: str | None
     white_count: int
+    seconds: float
+    eta_s: float | None
 
 
 class VideoOut(BaseModel):

@@ -41,7 +41,10 @@ class VisionCheck:
     time_s: float
     people: int
     animals: list[str]  # free-form lowercase English nouns, e.g. "squirrel"
-    seconds: float  # how long the model took
+    seconds: float  # how long the model took; 0 when reused
+    # Set when the frame was nearly identical to an earlier checked frame and
+    # that frame's answer was reused instead of asking the model again.
+    reused_from_s: float | None = None
 
     @property
     def labels(self) -> set[str]:

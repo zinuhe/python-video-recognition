@@ -24,6 +24,7 @@
       {% else %}<span class="status stopped">descartado</span> {{ video.summary }}{% endif %}
     </p>
     <p>{{ review_note(video) }}</p>
+    {% if video.seconds is not none %}<p class="muted small">Analizado en {{ "%.1f" | format(video.seconds) }} s</p>{% endif %}
   </div>
   <div class="actions">
     {% if not video.deleted_at %}{{ review_buttons(video, "/videos/%d" | format(video.id)) }}{% endif %}
@@ -84,14 +85,19 @@
 
   {% if result.vision_checks %}
   <section class="card" aria-labelledby="vision-title">
+    {% set reused = result.vision_checks | selectattr("reused_from_s", "number") | list | length %}
     <h2 id="vision-title">Modelo de visión ({{ result.vision_checks | length }} fotogramas dudosos)</h2>
+    {% if reused %}{% set asked = result.vision_checks | length - reused %}
+    <p class="muted small">{{ asked }} consulta{{ "s" if asked != 1 }} al modelo;
+      {{ reused }} fotograma{{ "s" if reused != 1 }} casi idéntico{{ "s" if reused != 1 }}
+      reutilizaron la respuesta anterior.</p>{% endif %}
     <ul class="checks">
       {% for check in result.vision_checks %}
       <li><button type="button" class="seek" data-seek="{{ check.time_s }}">{{ check.time_s | clock }}</button>
         {% if check.people %}{{ check.people }} persona{{ "s" if check.people > 1 }}{% endif %}
         {{ check.animals | join(", ") }}
         {% if not check.people and not check.animals %}<span class="muted">nada</span>{% endif %}
-        <span class="muted small">{{ check.seconds }} s</span></li>
+        <span class="muted small">{% if check.reused_from_s is number %}igual que {{ check.reused_from_s | clock }}{% else %}{{ check.seconds }} s{% endif %}</span></li>
       {% endfor %}
     </ul>
   </section>
