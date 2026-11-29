@@ -7,13 +7,23 @@ from collections.abc import Iterable, Iterator
 from typing import Protocol
 
 import cv2
+import httpx
 import numpy as np
 import ollama
 from pydantic import BaseModel, Field, ValidationError
 
 from .detect import FrameResult, VisionCheck
 
-DEFAULT_MODEL = "qwen3-vl:8b"
+# The instruct variant answers directly. Plain "qwen3-vl:8b" is the thinking
+# variant: it reasons for hundreds of tokens per frame even with think=False,
+# which makes it 3-5x slower for a one-line JSON answer.
+DEFAULT_MODEL = "qwen3-vl:8b-instruct"
+DEFAULT_TIMEOUT_S = 120.0
+# After this many failed frames in a row we assume Ollama is down or stuck.
+MAX_CONSECUTIVE_FAILURES = 3
+
+# Errors that mean "this frame could not be checked".
+VISION_ERRORS = (ConnectionError, httpx.HTTPError, ollama.ResponseError, ValidationError, ValueError)
 
 PROMPT = (
     "Look at this video frame. How many people are visible, and which animals are visible? "
@@ -56,15 +66,23 @@ def _to_jpeg(image: np.ndarray, max_side: int) -> bytes:
 
 
 class OllamaVision:
-    def __init__(self, model: str = DEFAULT_MODEL, host: str | None = None, max_side: int = 768):
+    def __init__(
+        self,
+        model: str = DEFAULT_MODEL,
+        host: str | None = None,
+        max_side: int = 768,
+        timeout_s: float = DEFAULT_TIMEOUT_S,
+    ):
         self.model = model
         self.max_side = max_side
-        self.client = ollama.Client(host=host)  # None → OLLAMA_HOST or localhost:11434
+        # host None → OLLAMA_HOST or localhost:11434. Without a timeout a
+        # stuck Ollama request blocks the run forever.
+        self.client = ollama.Client(host=host, timeout=timeout_s)
 
     def check_available(self) -> None:
         try:
             self.client.show(self.model)
-        except ConnectionError as e:
+        except (ConnectionError, httpx.HTTPError) as e:
             raise VisionUnavailable("Ollama is not running (start it with ollama-up)") from e
         except ollama.ResponseError as e:
             raise VisionUnavailable(f"model {self.model!r} not available: run ollama pull {self.model}") from e
@@ -88,15 +106,24 @@ def apply_vision(
     high: float,
     include_empty: bool = False,
 ) -> Iterator[FrameResult]:
-    """Ask the vision model about doubtful frames; drop images as we go."""
+    """Ask the vision model about doubtful frames; drop images as we go.
+
+    A frame the model fails on stays unchecked (its doubtful labels just do
+    not count). Several failures in a row raise VisionUnavailable.
+    """
+    failures = 0
     for frame in frames:
         if vision is not None and frame.image is not None and needs_vision(frame, high, include_empty):
             start = time.perf_counter()
             try:
                 people, animals = vision.classify(frame.image)
-            except (ConnectionError, ollama.ResponseError, ValidationError, ValueError) as e:
-                print(f"  vision failed at {frame.time_s}s: {e}", file=sys.stderr)
+            except VISION_ERRORS as e:
+                failures += 1
+                print(f"  vision failed at {frame.time_s}s: {type(e).__name__}: {e}", file=sys.stderr)
+                if failures >= MAX_CONSECUTIVE_FAILURES:
+                    raise VisionUnavailable(f"vision model failed {failures} frames in a row") from e
             else:
+                failures = 0
                 frame.vision = VisionCheck(
                     time_s=frame.time_s,
                     people=people,

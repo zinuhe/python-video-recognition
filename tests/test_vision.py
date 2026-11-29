@@ -1,8 +1,10 @@
+import httpx
 import numpy as np
+import pytest
 
 from video_recognition.aggregate import Thresholds, aggregate
 from video_recognition.detect import Detection, FrameResult
-from video_recognition.vision import apply_vision, needs_vision
+from video_recognition.vision import VisionUnavailable, apply_vision, needs_vision
 
 IMAGE = np.zeros((8, 8, 3), dtype=np.uint8)
 
@@ -78,3 +80,50 @@ def test_without_vision_model_frames_pass_through():
     frames = [frame(0, ("dog", 0.5))]
     out = list(apply_vision(frames, None, high=0.7))
     assert out[0].vision is None
+
+
+class FlakyVision:
+    """Fails on the frames whose time is in `fail_at`."""
+
+    def __init__(self, fail_at: set[float], error: Exception = ConnectionError("down")):
+        self.fail_at = fail_at
+        self.error = error
+
+    def classify(self, image):
+        raise_now = self.current in self.fail_at
+        if raise_now:
+            raise self.error
+        return (1, [])
+
+
+def run(vision, frames):
+    def tracked():
+        for f in frames:
+            vision.current = f.time_s
+            yield f
+
+    return list(apply_vision(tracked(), vision, high=0.7))
+
+
+def test_a_failed_frame_stays_unchecked_and_the_run_goes_on():
+    frames = [frame(t, ("person", 0.5)) for t in range(4)]
+    out = run(FlakyVision({1}), frames)
+    assert [f.vision is not None for f in out] == [True, False, True, True]
+
+
+def test_timeouts_count_as_failures():
+    frames = [frame(t, ("person", 0.5)) for t in range(2)]
+    out = run(FlakyVision({0}, httpx.ReadTimeout("slow")), frames)
+    assert out[0].vision is None and out[1].vision is not None
+
+
+def test_three_failures_in_a_row_stop_the_run():
+    frames = [frame(t, ("person", 0.5)) for t in range(5)]
+    with pytest.raises(VisionUnavailable):
+        run(FlakyVision({1, 2, 3}), frames)
+
+
+def test_failures_with_successes_between_do_not_stop_the_run():
+    frames = [frame(t, ("person", 0.5)) for t in range(6)]
+    out = run(FlakyVision({0, 1, 3, 4}), frames)
+    assert len(out) == 6

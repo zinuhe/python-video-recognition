@@ -31,7 +31,12 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   frames to Ollama (structured JSON output validated with Pydantic) and drops
   each frame's image afterwards, so memory stays flat on long videos. Any
   `VisionModel` (one `classify` method) works; tests use a fake one.
+  Use the `-instruct` model tag: plain `qwen3-vl:8b` is the thinking variant
+  and ignores `think=False`. Every request has a timeout (a stuck request
+  once hung a run for an hour); 3 failures in a row raise VisionUnavailable.
 - `cli.py` — finds videos, runs the pipeline, writes JSON; progress goes to
-  stderr so stdout stays valid JSON.
+  stderr so stdout stays valid JSON. With `-o` the report is rewritten
+  atomically after every video; on VisionUnavailable it stops, keeps what it
+  has (`complete: false`, `stopped`) and exits 2.
 
 Weights (`*.pt`), `videos/`, `results/` and JSON outputs are git-ignored.

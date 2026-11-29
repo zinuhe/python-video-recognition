@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .aggregate import Thresholds, aggregate
 from .frames import sample_frames, video_info
-from .vision import DEFAULT_MODEL, OllamaVision, VisionUnavailable, apply_vision
+from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, OllamaVision, VisionUnavailable, apply_vision
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".3gp"}
 
@@ -27,6 +27,14 @@ def find_videos(paths: list[Path]) -> list[Path]:
     return videos
 
 
+def write_report(report: dict, out: Path) -> None:
+    """Write atomically, so an interrupted run never leaves a half-written file."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(out.suffix + ".tmp")
+    tmp.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+    tmp.replace(out)
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Detect people and animals in videos with YOLO.")
     ap.add_argument("paths", nargs="+", type=Path, help="video files or folders (searched recursively)")
@@ -42,6 +50,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--vision-model", default=DEFAULT_MODEL, help=f"Ollama model (default {DEFAULT_MODEL})")
     ap.add_argument("--vision-empty", action="store_true", help="also send frames where YOLO saw nothing")
     ap.add_argument("--ollama-host", help="Ollama URL (default: OLLAMA_HOST or localhost:11434)")
+    ap.add_argument("--vision-timeout", type=float, default=DEFAULT_TIMEOUT_S, help="seconds to wait per frame (default 120)")
     return ap.parse_args(argv)
 
 
@@ -54,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
 
     vision = None
     if args.vision:
-        vision = OllamaVision(model=args.vision_model, host=args.ollama_host)
+        vision = OllamaVision(model=args.vision_model, host=args.ollama_host, timeout_s=args.vision_timeout)
         try:
             vision.check_available()
         except VisionUnavailable as e:
@@ -76,6 +85,9 @@ def main(argv: list[str] | None = None) -> int:
             "vision_model": args.vision_model if vision else None,
             "vision_empty": args.vision_empty if vision else None,
         },
+        # False until every video was processed; `stopped` says why it ended early.
+        "complete": False,
+        "stopped": None,
         "white": [],
         "discarded": [],
         "errors": [],
@@ -88,6 +100,12 @@ def main(argv: list[str] | None = None) -> int:
             frames = detector.detect(sample_frames(path, args.every))
             frames = apply_vision(frames, vision, args.high, include_empty=args.vision_empty)
             result = aggregate(str(path), info.duration_s, frames, thresholds, every_s=args.every)
+        except VisionUnavailable as e:
+            # Ollama is down or stuck: keep what we have instead of tagging the
+            # rest of the videos without their second opinion.
+            print(f"[{i}/{len(videos)}] {path.name}: {e}; stopping", file=sys.stderr)
+            report["stopped"] = f"{e} while processing {path}"
+            break
         except ValueError as e:
             print(f"[{i}/{len(videos)}] {path.name}: {e}", file=sys.stderr)
             report["errors"].append({"video": str(path), "error": str(e)})
@@ -105,16 +123,17 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         report["white" if result.white else "discarded"].append(result.to_dict())
+        if args.out:
+            write_report(report, args.out)  # after every video, so a crash loses at most one
 
+    report["complete"] = report["stopped"] is None
     print(f"{len(report['white'])} white, {len(report['discarded'])} discarded", file=sys.stderr)
-    text = json.dumps(report, indent=2, ensure_ascii=False)
     if args.out:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(text + "\n")
+        write_report(report, args.out)
         print(f"wrote {args.out}", file=sys.stderr)
     else:
-        print(text)
-    return 0
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report["complete"] else 2
 
 
 if __name__ == "__main__":

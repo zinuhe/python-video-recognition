@@ -27,13 +27,16 @@ Opciones principales:
 | `--min-seconds` | 5 | segundos seguidos que el sujeto debe verse claramente |
 | `--max-gap` | 2 | segundos sin verlo que se toleran dentro de esa racha |
 | `--vision` | apagado | manda los fotogramas dudosos al modelo de visión |
-| `--vision-model` | `qwen3-vl:8b` | modelo de Ollama |
+| `--vision-model` | `qwen3-vl:8b-instruct` | modelo de Ollama |
+| `--vision-timeout` | 120 | segundos máximos de espera por fotograma |
 | `--vision-empty` | apagado | manda también los fotogramas donde YOLO no vio nada |
 
 ## Cascada con modelo de visión
 
 Requiere Ollama corriendo (`ollama-up`) y el modelo descargado
-(`ollama pull qwen3-vl:8b`). Un fotograma es dudoso si alguna etiqueta tiene
+(`ollama pull qwen3-vl:8b-instruct`). Usa la variante **instruct**: la normal
+(`qwen3-vl:8b`) es la variante "thinking", razona ~2.600 caracteres por
+fotograma aunque se le pida que no, y tarda 3–5 veces más. Un fotograma es dudoso si alguna etiqueta tiene
 confianza entre `--low` y `--high`. En esos fotogramas manda lo que diga el
 modelo de visión: lo que ve cuenta como confirmado y lo que no ve se descarta.
 Puede nombrar animales que YOLO no conoce (por ejemplo `squirrel`).
@@ -42,8 +45,12 @@ Puede nombrar animales que YOLO no conoce (por ejemplo `squirrel`).
 uv run video-recognition ~/Videos/carpeta --vision -o results/salida.json
 ```
 
-Cuesta varios segundos por fotograma consultado (5–10 s medidos con
-`qwen3-vl:8b`), frente a milisegundos de YOLO.
+Cuesta segundos por fotograma consultado, frente a milisegundos de YOLO
+(`qwen3-vl:8b` thinking: 7–14 s).
+
+Si Ollama no contesta en `--vision-timeout`, ese fotograma queda sin
+revisar. Con 3 fallos seguidos el programa se detiene, conserva los videos ya
+procesados y termina con código 2.
 
 ## Regla: lista white o descartado
 
@@ -56,8 +63,10 @@ Todo lo demás va a **discarded**.
 
 ## Salida
 
-Un JSON con `settings` (los umbrales usados), `white`, `discarded` y `errors`
-(videos que no se pudieron leer). Por video: `categories` (`person`,
+Un JSON con `settings` (los umbrales usados), `complete` / `stopped` (si se
+procesaron todos los videos o por qué se detuvo), `white`, `discarded` y
+`errors` (videos que no se pudieron leer). Con `-o` se reescribe después de
+cada video, así que una interrupción pierde como mucho el video en curso. Por video: `categories` (`person`,
 `animal`), `labels` (lo que cumplió la regla: fotogramas confirmados,
 `longest_run_s`, dónde empieza, confianza máxima de YOLO y cuántos confirmó el
 modelo de visión), `candidates` (visto, pero sin racha suficiente),
