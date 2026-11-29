@@ -77,6 +77,7 @@ def test_launch_and_run_a_job(client, folder):
     run_jobs(client)
     job = client.get(f"/api/jobs/{job_id}").json()
     assert (job["status"], job["done"], job["total"], job["white_count"]) == ("done", 3, 3, 1)
+    assert job["discarded_count"] == 1  # b_empty; c_broken is an error
     assert job["settings"]["vision"] is True
 
     white = client.get(f"/jobs/{job_id}?tab=white").text

@@ -76,7 +76,7 @@
   <h2 id="jobs-title">Análisis anteriores</h2>
   {% if jobs %}
   <table class="jobs">
-    <thead><tr><th>#</th><th>Carpeta</th><th>Estado</th><th>Videos</th><th>White</th><th>Tiempo</th><th>Creado</th></tr></thead>
+    <thead><tr><th>#</th><th>Carpeta</th><th>Estado</th><th>Videos</th><th>White</th><th>Descartados</th><th>Tiempo</th><th>Creado</th></tr></thead>
     <tbody>
     {% for job in jobs %}
     <tr>
@@ -85,6 +85,7 @@
       <td>{{ status_badge(job.status) }}</td>
       <td>{% if job.status == "done" %}{{ job.total }}{% else %}{{ job.done }}/{{ job.total }}{% endif %}</td>
       <td>{{ job.white_count }}</td>
+      <td>{{ job.discarded_count }}</td>
       <td class="muted">{% if job.seconds %}{{ job.seconds | duration }}{% endif %}</td>
       <td class="muted">{{ job.created_at | short_datetime }}</td>
     </tr>

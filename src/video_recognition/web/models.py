@@ -48,6 +48,7 @@ class Job:
     created_at: str
     finished_at: str | None
     white_count: int = 0
+    discarded_count: int = 0  # not counting those moved to the Trash
     seconds: float = 0.0  # processing time of the videos done so far
 
     @property
@@ -157,6 +158,7 @@ class JobOut(BaseModel):
     created_at: str
     finished_at: str | None
     white_count: int
+    discarded_count: int
     seconds: float
     eta_s: float | None
 

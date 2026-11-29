@@ -66,9 +66,11 @@ def test_trash_one_discarded_video(client, trash, folder):
 
 def test_bulk_trash_moves_only_the_checked_videos(client, trash, folder):
     b, c = video_id(client, "b_empty.mp4"), video_id(client, "c_empty.mp4")
+    before = client.get("/api/jobs/1").json()["discarded_count"]
     client.post("/jobs/1/trash", data={"video_ids": [b]})
     assert trash.moved == [folder / "b_empty.mp4"]
     assert client.app.state.db.video(c).deleted_at is None
+    assert client.get("/api/jobs/1").json()["discarded_count"] == before - 1  # like the tab
 
 
 def test_white_videos_are_never_trashed(client, trash):
