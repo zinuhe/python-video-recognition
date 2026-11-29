@@ -2,8 +2,8 @@
 {% from "macros.html" import review_buttons, review_note, trash_button %}
 {% block title %}{{ video.name }}{% endblock %}
 {% block scripts %}
-<script src="{{ static_url('js/video.js') }}" defer></script>
-<script src="{{ static_url('js/trash.js') }}" defer></script>
+<script type="module" src="{{ static_url('js/video.js') }}"></script>
+<script type="module" src="{{ static_url('js/trash.js') }}"></script>
 {% endblock %}
 {% block content %}
 <nav class="crumbs" aria-label="Navegación entre videos">

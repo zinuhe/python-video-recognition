@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% from "macros.html" import status_badge %}
 {% block title %}Análisis{% endblock %}
-{% block scripts %}<script src="{{ static_url('js/picker.js') }}" defer></script>{% endblock %}
+{% block scripts %}
+<script type="module" src="{{ static_url('js/picker.js') }}"></script>
+<script type="module" src="{{ static_url('js/jobs.js') }}"></script>
+{% endblock %}
 {% block content %}
 <section class="card" aria-labelledby="new-title">
   <h1 id="new-title">Nuevo análisis</h1>
@@ -76,10 +79,16 @@
   <h2 id="jobs-title">Análisis anteriores</h2>
   {% if jobs %}
   <table class="jobs">
-    <thead><tr><th>#</th><th>Carpeta</th><th>Estado</th><th>Videos</th><th>White</th><th>Descartados</th><th>Tiempo</th><th>Creado</th></tr></thead>
+    {# Columns with data-sort get a sort button from jobs.js; rows carry the raw values. #}
+    <thead><tr>
+      <th data-sort="id" aria-sort="descending">#</th><th>Carpeta</th><th>Estado</th>
+      <th data-sort="total">Videos</th><th data-sort="white">White</th>
+      <th data-sort="discarded">Descartados</th><th data-sort="seconds">Tiempo</th><th>Creado</th>
+    </tr></thead>
     <tbody>
     {% for job in jobs %}
-    <tr>
+    <tr data-id="{{ job.id }}" data-total="{{ job.total }}" data-white="{{ job.white_count }}"
+        data-discarded="{{ job.discarded_count }}" data-seconds="{{ job.seconds | round(1) }}">
       <td><a href="/jobs/{{ job.id }}">{{ job.id }}</a></td>
       <td class="folder" title="{{ job.folder }}"><a href="/jobs/{{ job.id }}">{{ job.folder.split('/')[-2:] | join('/') }}</a></td>
       <td>{{ status_badge(job.status) }}</td>

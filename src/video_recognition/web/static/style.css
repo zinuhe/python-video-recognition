@@ -150,6 +150,10 @@ table.jobs { width: 100%; border-collapse: collapse; background: var(--card); bo
 table.jobs td, table.jobs th { padding: .55rem .7rem; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: left; }
 table.jobs th { color: var(--muted); font-size: .8rem; font-weight: 600; }
 table.jobs td.folder { width: 100%; }
+table.jobs .sort-header {
+  background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer;
+}
+table.jobs .sort-header:hover, table.jobs th[aria-sort] { color: var(--text); }
 
 /* job page */
 .folder { font-family: ui-monospace, monospace; font-size: .85rem; overflow-wrap: anywhere; }

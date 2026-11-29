@@ -66,6 +66,8 @@ FastAPI + Jinja, server-rendered, no JS build step. Local only (127.0.0.1).
 Used only in a desktop browser on the user's Mac: no mobile or responsive
 code (no viewport meta, no small-screen media queries) and no frameworks; keep
 the frontend as light as possible.
+Page scripts load as `<script type="module">` (deferred, and each file has its
+own scope: two plain scripts on one page once clashed over a `const`).
 Two routers over the same services: `api.py` (JSON under `/api`, Pydantic
 models, documented at `/docs`) and `views.py` (HTML). Every HTML action is a
 plain form POST answered with a 303 redirect, so pages work without JS;

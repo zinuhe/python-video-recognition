@@ -88,6 +88,8 @@ def test_launch_and_run_a_job(client, folder):
     home = client.get("/").text
     assert f'href="/jobs/{job_id}"' in home
     assert "<td>3</td>" in home and "3/3" not in home  # finished: just the total
+    assert 'data-sort="discarded"' in home and 'data-white="1"' in home  # sortable columns
+    assert "defer></script>" not in home  # scripts are modules, each with its own scope
 
 
 def test_processing_time_is_shown(client, folder):

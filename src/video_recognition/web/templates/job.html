@@ -2,8 +2,8 @@
 {% from "macros.html" import review_buttons, review_note, status_badge, trash_button %}
 {% block title %}Análisis #{{ job.id }}{% endblock %}
 {% block scripts %}
-<script src="{{ static_url('js/job.js') }}" defer></script>
-<script src="{{ static_url('js/trash.js') }}" defer></script>
+<script type="module" src="{{ static_url('js/job.js') }}"></script>
+<script type="module" src="{{ static_url('js/trash.js') }}"></script>
 {% endblock %}
 {% block content %}
 <section class="card job-head">

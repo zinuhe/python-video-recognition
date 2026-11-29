@@ -6,7 +6,7 @@
   <title>{% block title %}Videos{% endblock %} · video-recognition</title>
   <link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ static_url('style.css') }}">
-  <script src="{{ static_url('js/common.js') }}" defer></script>
+  <script type="module" src="{{ static_url('js/common.js') }}"></script>
   {% block scripts %}{% endblock %}
 </head>
 <body>
