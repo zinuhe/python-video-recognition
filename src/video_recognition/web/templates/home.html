@@ -56,6 +56,11 @@
       <button type="button" data-go>Ir</button>
     </div>
     <p class="error" data-error role="alert" hidden></p>
+    <div class="sort" role="group" aria-label="Ordenar carpetas">
+      <span class="muted small">Ordenar por</span>
+      <button type="button" data-sort="name" aria-pressed="true">Nombre</button>
+      <button type="button" data-sort="videos" aria-pressed="false">Videos</button>
+    </div>
     <ul class="folders" data-folders aria-label="Subcarpetas"></ul>
     <footer>
       <span class="muted" data-count aria-live="polite"></span>

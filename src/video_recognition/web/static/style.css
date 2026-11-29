@@ -107,6 +107,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .picker .goto { display: flex; gap: .5rem; }
 .picker .goto input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: .85rem; }
 .picker .error { margin: 0; }
+.picker .sort { display: flex; align-items: center; gap: .4rem; }
+.picker .sort button {
+  background: transparent; color: var(--muted); border: 1px solid var(--line); font-weight: 400; padding: .1rem .6rem;
+}
+.picker .sort button[aria-pressed="true"] { background: var(--bg); color: var(--text); border-color: var(--accent); }
 .picker .folders {
   list-style: none; margin: 0; padding: .3rem; overflow-y: auto; height: 20rem;
   border: 1px solid var(--line); border-radius: 8px;

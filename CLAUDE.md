@@ -90,6 +90,8 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   total is the sum of those. A count stops early at 2000 videos or 200
   folders read (`video_count_capped`: "at least"), which keeps ~/ and / under
   ~150 ms; a camera archive month (~30 day folders) is always counted fully.
+  `picker.js` sorts the list client-side by name (numeric-aware) or by count
+  (most first); the choice is kept in localStorage.
 - `security.py` — rejects cross-site writes (Origin/Referer check);
   `TrustedHostMiddleware` blocks DNS rebinding. Tests use base_url
   `http://127.0.0.1:8150`.
