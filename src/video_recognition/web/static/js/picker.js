@@ -11,17 +11,41 @@ const errorBox = dialog.querySelector("[data-error]");
 const sortButtons = dialog.querySelectorAll("[data-sort]");
 let current = null; // last listing shown
 
-// Sort order: "name" (A→Z, 2 before 10) or "videos" (most first). The
-// choice is remembered; storage may be unavailable, so it is optional.
+// Sort: a key ("name" or "videos") and a direction. Picking a key starts
+// with its natural direction (A→Z, most videos first); clicking it again
+// flips it. The choice is remembered; storage may be unavailable.
 const SORT_KEY = "picker-sort";
-let sortBy = "name";
+const DEFAULT_DIR = { name: "asc", videos: "desc" };
+let sort = { by: "name", dir: "asc" };
 try {
-  sortBy = localStorage.getItem(SORT_KEY) === "videos" ? "videos" : "name";
+  const [by, dir] = (localStorage.getItem(SORT_KEY) ?? "").split(":");
+  if (by in DEFAULT_DIR && (dir === "asc" || dir === "desc")) sort = { by, dir };
 } catch {}
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
 // An early-stopped count means "at least n", so it ranks just above n.
 const videos = (f) => f.video_count + (f.video_count_capped ? 0.5 : 0);
-const SORTS = { name: byName, videos: (a, b) => videos(b) - videos(a) || byName(a, b) };
+const ASCENDING = { name: byName, videos: (a, b) => videos(a) - videos(b) || byName(a, b) };
+const SORT_LABELS = {
+  "name:asc": "de la A a la Z", "name:desc": "de la Z a la A",
+  "videos:desc": "más videos primero", "videos:asc": "menos videos primero",
+};
+
+function compare(a, b) {
+  const order = ASCENDING[sort.by](a, b);
+  return sort.dir === "asc" ? order : -order;
+}
+
+function showSort() {
+  for (const b of sortButtons) {
+    const active = b.dataset.sort === sort.by;
+    b.setAttribute("aria-pressed", String(active));
+    b.querySelector("[data-arrow]").textContent = active ? (sort.dir === "asc" ? " ↑" : " ↓") : "";
+    const name = b.firstChild.textContent;
+    const label = SORT_LABELS[`${sort.by}:${sort.dir}`];
+    b.setAttribute("aria-label", active ? `${name}, ${label}` : name);
+    b.title = active ? `Ordenado ${label} · clic para invertir` : "";
+  }
+}
 
 function button(text, onClick, className = "") {
   const b = document.createElement("button");
@@ -90,10 +114,10 @@ async function show(path) {
 }
 
 function render() {
-  for (const b of sortButtons) b.setAttribute("aria-pressed", String(b.dataset.sort === sortBy));
+  showSort();
   const items = [];
   if (current.parent) items.push(button("↑ Subir", () => show(current.parent), "up"));
-  for (const folder of [...current.folders].sort(SORTS[sortBy])) {
+  for (const folder of [...current.folders].sort(compare)) {
     const b = button(folder.name, () => show(folder.path));
     const badge = document.createElement("span");
     badge.className = folder.video_count ? "count" : "count none";
@@ -105,7 +129,8 @@ function render() {
     mark.textContent = state === "none" ? "" : "✓";
     mark.title = ANALYSIS_TEXT[state](folder);
     b.append(mark, badge);
-    const label = [`${folder.name}, ${countText(folder)} videos`, ANALYSIS_TEXT[state](folder)];
+    const plural = folder.video_count === 1 && !folder.video_count_capped ? "" : "s";
+    const label = [`${folder.name}, ${countText(folder)} video${plural}`, ANALYSIS_TEXT[state](folder)];
     b.setAttribute("aria-label", label.filter(Boolean).join(", "));
     items.push(b);
   }
@@ -126,11 +151,14 @@ function render() {
 
 for (const b of sortButtons) {
   b.addEventListener("click", () => {
-    sortBy = b.dataset.sort;
+    const by = b.dataset.sort;
+    const flipped = sort.dir === "asc" ? "desc" : "asc";
+    sort = { by, dir: by === sort.by ? flipped : DEFAULT_DIR[by] };
     try {
-      localStorage.setItem(SORT_KEY, sortBy);
+      localStorage.setItem(SORT_KEY, `${sort.by}:${sort.dir}`);
     } catch {}
     if (current) render();
+    else showSort();
   });
 }
 
@@ -161,3 +189,5 @@ dialog.querySelector("[data-choose]").addEventListener("click", () => {
   dialog.close();
   input.focus();
 });
+
+showSort();
