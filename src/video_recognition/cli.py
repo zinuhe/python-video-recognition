@@ -112,7 +112,9 @@ def main(argv: list[str] | None = None) -> int:
             continue
         elapsed = time.perf_counter() - start
         if result.white:
-            tags = "WHITE " + ", ".join(f"{k} {v.longest_run_s:.0f}s" for k, v in result.labels.items())
+            species = ", ".join(result.labels)
+            runs = ", ".join(f"{c} {result.category_runs[c].longest_run_s:.0f}s" for c in result.categories)
+            tags = f"WHITE {runs} ({species})"
         else:
             tags = "discarded"
         checked = f", {len(result.vision_checks)} checked by vision" if vision else ""

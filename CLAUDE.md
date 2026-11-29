@@ -24,8 +24,11 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   Confident frames (>= high) confirm labels; frames with detections
   between low and high are "doubtful". When the vision model checked a
   doubtful frame, its answer replaces YOLO's unsure labels in that frame.
-  The user's rule: a video is "white" only if a subject is confirmed for
-  >= 5 s in a row (gaps up to 2 s tolerated); unclear sightings never count.
+  The user's rule: a video is "white" only if a person or an animal is
+  confirmed for >= 5 s in a row (gaps up to 2 s tolerated); unclear
+  sightings never count. Runs are per category, not per species (YOLO and
+  the vision model name the same animal differently). Run lengths allow a
+  small tolerance because stream timestamps jitter by a frame.
   The JSON report has `white`, `discarded` and `errors` lists.
 - `vision.py` — the cascade's second stage. `apply_vision` sends doubtful
   frames to Ollama (structured JSON output validated with Pydantic) and drops

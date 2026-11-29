@@ -1,5 +1,5 @@
 from video_recognition.aggregate import Thresholds, aggregate, longest_run
-from video_recognition.detect import Detection, FrameResult
+from video_recognition.detect import Detection, FrameResult, VisionCheck
 
 
 def frame(t: float, *dets: tuple[str, float]) -> FrameResult:
@@ -42,8 +42,9 @@ def test_clear_for_five_seconds_in_a_row_is_white():
     r = aggregate("v.mp4", 10, frames_with("person", 0.9, range(2, 7), 10))
     assert r.white
     assert r.categories == ["person"]
+    assert r.category_runs["person"].longest_run_s == 5
+    assert r.category_runs["person"].longest_run_start_s == 2
     assert r.labels["person"].longest_run_s == 5
-    assert r.labels["person"].longest_run_start_s == 2
     assert r.labels["person"].first_seen_s == 2
 
 
@@ -75,7 +76,7 @@ def test_runs_scale_with_the_sampling_interval():
     # one frame every 2 s: three clear frames cover 6 s
     frames = [frame(t, ("person", 0.9)) for t in (0, 2, 4)]
     r = aggregate("v.mp4", 6, frames, every_s=2)
-    assert r.labels["person"].longest_run_s == 6
+    assert r.category_runs["person"].longest_run_s == 6
 
 
 def test_no_detections_means_discarded():
@@ -89,3 +90,48 @@ def test_many_boxes_of_one_label_in_a_frame_count_once():
     frames = [frame(0, ("person", 0.9), ("person", 0.8))]
     r = aggregate("v.mp4", 1.0, frames, Thresholds(min_seconds=1))
     assert r.labels["person"].frames == 1
+
+
+def test_one_animal_named_differently_across_frames_counts_as_one_run():
+    # Pool_030: YOLO calls the squirrel "bird" when sure; the vision model
+    # names it "squirrel" in the doubtful frames. 4 s + 4 s of one animal.
+    frames = [frame(t, ("bird", 0.9)) for t in range(4)]
+    frames += [FrameResult(t, [], vision=VisionCheck(t, 0, ["squirrel"], 1.0)) for t in range(4, 8)]
+    r = aggregate("v.mp4", 8, frames)
+
+    assert r.white
+    assert r.categories == ["animal"]
+    assert r.category_runs["animal"].longest_run_s == 8
+    assert set(r.labels) == {"bird", "squirrel"}
+    assert r.labels["bird"].longest_run_s == 4
+
+
+def test_a_person_and_an_animal_do_not_add_up():
+    frames = [frame(t, ("person", 0.9)) for t in range(3)]
+    frames += [frame(t, ("dog", 0.9)) for t in range(3, 6)]
+    r = aggregate("v.mp4", 6, frames)
+    assert not r.white
+    assert r.category_runs["person"].longest_run_s == 3
+    assert r.category_runs["animal"].longest_run_s == 3
+
+
+def test_labels_of_a_category_that_failed_are_candidates():
+    frames = [frame(t, ("dog", 0.9)) for t in range(6)] + [frame(6, ("person", 0.9))]
+    r = aggregate("v.mp4", 7, frames)
+    assert r.categories == ["animal"]
+    assert list(r.labels) == ["dog"]
+    assert r.candidates["person"].frames == 1
+
+
+def test_stream_timestamp_jitter_does_not_cut_a_five_second_run():
+    # times from the stream drift by a frame: 4.97 s for five 1 s samples
+    frames = [frame(t, ("dog", 0.9)) for t in (0.0, 1.0, 2.0, 3.0, 3.969)]
+    r = aggregate("v.mp4", 5, frames)
+    assert r.category_runs["animal"].longest_run_s == 4.969
+    assert r.white
+
+
+def test_a_real_four_and_a_half_seconds_is_still_not_enough():
+    frames = [frame(t, ("dog", 0.9)) for t in (0.0, 1.0, 2.0, 3.5)]
+    r = aggregate("v.mp4", 5, frames)
+    assert not r.white

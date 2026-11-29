@@ -55,7 +55,10 @@ procesados y termina con código 2.
 ## Regla: lista white o descartado
 
 Un video va a **white** si una persona o un animal se ve **claramente** durante
-al menos `--min-seconds` (5) **seguidos**. Claramente significa YOLO con
+al menos `--min-seconds` (5) **seguidos**. La racha cuenta por categoría
+(persona o animal), no por especie: una misma ardilla puede ser "bird" para
+YOLO en un fotograma y "squirrel" para el modelo de visión en el siguiente.
+Una persona y un animal no se suman. Claramente significa YOLO con
 confianza ≥ `--high`, o el modelo de visión confirmándolo en un fotograma
 dudoso; lo que solo se ve dudoso nunca cuenta. Huecos de hasta `--max-gap` (2)
 segundos sin verlo no cortan la racha (alguien que pasa detrás de un árbol).
@@ -66,10 +69,11 @@ Todo lo demás va a **discarded**.
 Un JSON con `settings` (los umbrales usados), `complete` / `stopped` (si se
 procesaron todos los videos o por qué se detuvo), `white`, `discarded` y
 `errors` (videos que no se pudieron leer). Con `-o` se reescribe después de
-cada video, así que una interrupción pierde como mucho el video en curso. Por video: `categories` (`person`,
-`animal`), `labels` (lo que cumplió la regla: fotogramas confirmados,
-`longest_run_s`, dónde empieza, confianza máxima de YOLO y cuántos confirmó el
-modelo de visión), `candidates` (visto, pero sin racha suficiente),
+cada video, así que una interrupción pierde como mucho el video en curso. Por video: `categories` (las que cumplieron la
+regla), `category_runs` (racha más larga de cada categoría y dónde empieza),
+`labels` (especies de las categorías presentes: fotogramas confirmados, su
+propia racha, confianza máxima de YOLO y cuántos confirmó el modelo de
+visión), `candidates` (todo lo demás que se vio),
 `doubtful_frames_s` y `vision_checks` (qué respondió el modelo de visión).
 
 ## Próximos pasos
