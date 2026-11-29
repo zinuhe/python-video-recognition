@@ -38,7 +38,7 @@ def find_videos(folder: Path) -> list[Path]:
 
 
 def process_video(path: Path, detector, vision: VisionModel | None, settings: Settings) -> VideoResult:
-    """Raises ValueError for an unreadable video and VisionUnavailable when
+    """Raises ValueError for an unreadable video and VisionUnavailableError when
     the vision model keeps failing."""
     info = video_info(path)
     frames = detector.detect(sample_frames(path, settings.every_s))

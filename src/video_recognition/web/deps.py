@@ -1,0 +1,70 @@
+"""Request dependencies shared by the API and the HTML views."""
+
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.templating import Jinja2Templates
+
+from .db import Database
+from .models import Job, Video
+from .worker import Worker
+
+HERE = Path(__file__).parent
+STATIC_DIR = HERE / "static"
+
+
+def get_db(request: Request) -> Database:
+    return request.app.state.db
+
+
+def get_worker(request: Request) -> Worker:
+    return request.app.state.worker
+
+
+DbDep = Annotated[Database, Depends(get_db)]
+WorkerDep = Annotated[Worker, Depends(get_worker)]
+
+
+def get_job(job_id: int, db: DbDep) -> Job:
+    if (job := db.job(job_id)) is None:
+        raise HTTPException(404, "Análisis no encontrado")
+    return job
+
+
+def get_video(video_id: int, db: DbDep) -> Video:
+    if (video := db.video(video_id)) is None:
+        raise HTTPException(404, "Video no encontrado")
+    return video
+
+
+JobDep = Annotated[Job, Depends(get_job)]
+VideoDep = Annotated[Video, Depends(get_video)]
+
+
+# --- templates ------------------------------------------------------------
+
+
+def static_url(path: str) -> str:
+    """Static URL with the file's mtime, so browsers refetch it after a change."""
+    try:
+        version = int((STATIC_DIR / path).stat().st_mtime)
+    except OSError:
+        return f"/static/{path}"
+    return f"/static/{path}?v={version}"
+
+
+def short_datetime(value: str | None) -> str:
+    return datetime.fromisoformat(value).strftime("%Y-%m-%d %H:%M") if value else ""
+
+
+def clock(seconds: float) -> str:
+    seconds = int(seconds)
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+templates = Jinja2Templates(directory=HERE / "templates")
+templates.env.globals["static_url"] = static_url
+templates.env.filters["short_datetime"] = short_datetime
+templates.env.filters["clock"] = clock

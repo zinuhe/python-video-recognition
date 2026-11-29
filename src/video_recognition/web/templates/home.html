@@ -1,40 +1,62 @@
 {% extends "base.html" %}
+{% from "macros.html" import status_badge %}
 {% block title %}Análisis{% endblock %}
 {% block content %}
-<section class="card">
-  <h1>Nuevo análisis</h1>
-  {% if error %}<p class="error">{{ error }}</p>{% endif %}
-  <form method="post" action="/jobs" class="launch">
-    <label class="wide">Carpeta de videos
-      <input name="folder" required value="{{ folder }}" placeholder="/Users/…/BackupBlinkOutside/24-06/24-06-17" autofocus>
-      <small>Se busca también en subcarpetas. Los videos se leen en su sitio, no se copian.</small>
-    </label>
-    <label class="check"><input type="checkbox" name="vision" value="true" checked>
+<section class="card" aria-labelledby="new-title">
+  <h1 id="new-title">Nuevo análisis</h1>
+  <form method="post" action="/jobs" class="launch" novalidate>
+    <div class="field wide">
+      <label for="folder">Carpeta de videos</label>
+      <input id="folder" name="folder" required autofocus value="{{ form.folder or '' }}"
+             placeholder="/Users/…/BackupBlinkOutside/24-06/24-06-17"
+             aria-describedby="folder-help{{ ' folder-error' if errors.folder }}"
+             {% if errors.folder %}aria-invalid="true"{% endif %}>
+      {% if errors.folder %}<p id="folder-error" class="error">{{ errors.folder }}</p>{% endif %}
+      <small id="folder-help">Se busca también en subcarpetas. Los videos se leen en su sitio, no se copian.</small>
+    </div>
+    {% set submitted = form | length > 0 %}
+    <label class="check wide"><input type="checkbox" name="vision" value="true"
+      {% if form.vision or not submitted %}checked{% endif %}>
       Revisar los fotogramas dudosos con el modelo de visión ({{ defaults.vision_model }})</label>
-    <label class="check"><input type="checkbox" name="vision_empty" value="true">
+    <label class="check wide"><input type="checkbox" name="vision_empty" value="true"
+      {% if form.vision_empty %}checked{% endif %}>
       Revisar también los fotogramas donde YOLO no vio nada <small>(mucho más lento)</small></label>
-    <label>Segundos seguidos para white
-      <input type="number" name="min_seconds" value="{{ defaults.min_seconds }}" min="1" step="0.5"></label>
-    <label>Un fotograma cada (s)
-      <input type="number" name="every_s" value="{{ defaults.every_s }}" min="0.25" step="0.25"></label>
+    <div class="field">
+      <label for="min_seconds">Segundos seguidos para white</label>
+      <input id="min_seconds" type="number" name="min_seconds" min="1" max="600" step="0.5"
+             value="{{ form.min_seconds or defaults.min_seconds }}" {% if errors.min_seconds %}aria-invalid="true"{% endif %}>
+      {% if errors.min_seconds %}<p class="error">{{ errors.min_seconds }}</p>{% endif %}
+    </div>
+    <div class="field">
+      <label for="every_s">Un fotograma cada (s)</label>
+      <input id="every_s" type="number" name="every_s" min="0.25" max="60" step="0.25"
+             value="{{ form.every_s or defaults.every_s }}" {% if errors.every_s %}aria-invalid="true"{% endif %}>
+      {% if errors.every_s %}<p class="error">{{ errors.every_s }}</p>{% endif %}
+    </div>
     <button type="submit">Analizar</button>
   </form>
 </section>
 
-<section>
-  <h2>Análisis anteriores</h2>
-  {% if not jobs %}<p class="muted">Todavía no hay ninguno.</p>{% endif %}
+<section aria-labelledby="jobs-title">
+  <h2 id="jobs-title">Análisis anteriores</h2>
+  {% if jobs %}
   <table class="jobs">
-    {% for j in jobs %}
+    <thead><tr><th>#</th><th>Carpeta</th><th>Estado</th><th>Videos</th><th>White</th><th>Creado</th></tr></thead>
+    <tbody>
+    {% for job in jobs %}
     <tr>
-      <td><a href="/jobs/{{ j.id }}">#{{ j.id }}</a></td>
-      <td class="folder" title="{{ j.folder }}"><a href="/jobs/{{ j.id }}">{{ j.folder.split('/')[-2:] | join('/') }}</a></td>
-      <td><span class="status {{ j.status }}">{{ j.status }}</span></td>
-      <td>{{ j.done }}/{{ j.total }} videos</td>
-      <td>{{ j.white_count }} white</td>
-      <td class="muted">{{ j.created_at.replace('T', ' ')[:16] }}</td>
+      <td><a href="/jobs/{{ job.id }}">{{ job.id }}</a></td>
+      <td class="folder" title="{{ job.folder }}"><a href="/jobs/{{ job.id }}">{{ job.folder.split('/')[-2:] | join('/') }}</a></td>
+      <td>{{ status_badge(job.status) }}</td>
+      <td>{{ job.done }}/{{ job.total }}</td>
+      <td>{{ job.white_count }}</td>
+      <td class="muted">{{ job.created_at | short_datetime }}</td>
     </tr>
     {% endfor %}
+    </tbody>
   </table>
+  {% else %}
+  <p class="muted">Todavía no hay ninguno.</p>
+  {% endif %}
 </section>
 {% endblock %}

@@ -38,7 +38,7 @@ class _Answer(BaseModel):
     animals: list[str]
 
 
-class VisionUnavailable(RuntimeError):
+class VisionUnavailableError(RuntimeError):
     pass
 
 
@@ -83,9 +83,11 @@ class OllamaVision:
         try:
             self.client.show(self.model)
         except (ConnectionError, httpx.HTTPError) as e:
-            raise VisionUnavailable("Ollama is not running (start it with ollama-up)") from e
+            raise VisionUnavailableError("Ollama is not running (start it with ollama-up)") from e
         except ollama.ResponseError as e:
-            raise VisionUnavailable(f"model {self.model!r} not available: run ollama pull {self.model}") from e
+            raise VisionUnavailableError(
+                f"model {self.model!r} not available: run ollama pull {self.model}"
+            ) from e
 
     def classify(self, image: np.ndarray) -> tuple[int, list[str]]:
         response = self.client.chat(
@@ -109,7 +111,7 @@ def apply_vision(
     """Ask the vision model about doubtful frames; drop images as we go.
 
     A frame the model fails on stays unchecked (its doubtful labels just do
-    not count). Several failures in a row raise VisionUnavailable.
+    not count). Several failures in a row raise VisionUnavailableError.
     """
     failures = 0
     for frame in frames:
@@ -121,7 +123,7 @@ def apply_vision(
                 failures += 1
                 print(f"  vision failed at {frame.time_s}s: {type(e).__name__}: {e}", file=sys.stderr)
                 if failures >= MAX_CONSECUTIVE_FAILURES:
-                    raise VisionUnavailable(f"vision model failed {failures} frames in a row") from e
+                    raise VisionUnavailableError(f"vision model failed {failures} frames in a row") from e
             else:
                 failures = 0
                 frame.vision = VisionCheck(

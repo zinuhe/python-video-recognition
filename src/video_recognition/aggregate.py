@@ -25,7 +25,7 @@ from .detect import FrameResult, VisionCheck, category_of
 RUN_TOLERANCE = 0.1
 
 
-@dataclass
+@dataclass(frozen=True)
 class Thresholds:
     high: float = 0.7
     min_seconds: float = 5.0
@@ -97,9 +97,10 @@ def aggregate(
     video: str,
     duration_s: float,
     frames: Iterable[FrameResult],
-    thresholds: Thresholds = Thresholds(),
+    thresholds: Thresholds | None = None,
     every_s: float = 1.0,
 ) -> VideoResult:
+    thresholds = thresholds or Thresholds()
     stats: dict[str, LabelStats] = {}
     label_times: dict[str, list[float]] = {}
     category_times: dict[str, list[float]] = {}
@@ -118,10 +119,10 @@ def aggregate(
         if len(sure) < len(best):
             doubtful.append(frame.time_s)
 
-        confirmed = {label: False for label in sure}  # label -> confirmed by vision
+        confirmed = dict.fromkeys(sure, False)  # label -> confirmed by vision
         if frame.vision is not None:
             checks.append(frame.vision)
-            confirmed |= {label: True for label in frame.vision.labels - sure}
+            confirmed |= dict.fromkeys(frame.vision.labels - sure, True)
 
         for label, by_vision in confirmed.items():
             s = stats.setdefault(label, LabelStats())

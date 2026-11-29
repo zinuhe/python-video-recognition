@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from .pipeline import Settings, find_videos, process_video
-from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, OllamaVision, VisionUnavailable
+from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, OllamaVision, VisionUnavailableError
 
 
 def collect_videos(paths: list[Path]) -> list[Path]:
@@ -39,13 +39,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--device", help="mps, cpu or cuda (default: mps when available)")
     ap.add_argument("--low", type=float, default=0.3, help="ignore detections below this confidence")
     ap.add_argument("--high", type=float, default=0.7, help="confidence that counts as sure")
-    ap.add_argument("--min-seconds", type=float, default=5.0, help="seconds a subject must be seen clearly in a row (default 5)")
-    ap.add_argument("--max-gap", type=float, default=2.0, help="unseen seconds tolerated inside a run (default 2)")
+    ap.add_argument(
+        "--min-seconds",
+        type=float,
+        default=5.0,
+        help="seconds a subject must be seen clearly in a row (default 5)",
+    )
+    ap.add_argument(
+        "--max-gap", type=float, default=2.0, help="unseen seconds tolerated inside a run (default 2)"
+    )
     ap.add_argument("--vision", action="store_true", help="send doubtful frames to a vision model in Ollama")
     ap.add_argument("--vision-model", default=DEFAULT_MODEL, help=f"Ollama model (default {DEFAULT_MODEL})")
     ap.add_argument("--vision-empty", action="store_true", help="also send frames where YOLO saw nothing")
     ap.add_argument("--ollama-host", help="Ollama URL (default: OLLAMA_HOST or localhost:11434)")
-    ap.add_argument("--vision-timeout", type=float, default=DEFAULT_TIMEOUT_S, help="seconds to wait per frame (default 120)")
+    ap.add_argument(
+        "--vision-timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT_S,
+        help="seconds to wait per frame (default 120)",
+    )
     return ap.parse_args(argv)
 
 
@@ -61,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         vision = OllamaVision(model=args.vision_model, host=args.ollama_host, timeout_s=args.vision_timeout)
         try:
             vision.check_available()
-        except VisionUnavailable as e:
+        except VisionUnavailableError as e:
             print(f"error: {e}", file=sys.stderr)
             return 1
 
@@ -94,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         start = time.perf_counter()
         try:
             result = process_video(path, detector, vision, settings)
-        except VisionUnavailable as e:
+        except VisionUnavailableError as e:
             # Ollama is down or stuck: keep what we have instead of tagging the
             # rest of the videos without their second opinion.
             print(f"[{i}/{len(videos)}] {path.name}: {e}; stopping", file=sys.stderr)

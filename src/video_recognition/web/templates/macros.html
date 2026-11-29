@@ -1,0 +1,17 @@
+{# Review buttons: mark a result right or wrong; pressing the active one clears it. #}
+{% macro review_buttons(video, next_url) -%}
+<form method="post" action="/videos/{{ video.id }}/review" class="review">
+  <input type="hidden" name="next" value="{{ next_url }}">
+  {% for value, symbol, label in [("ok", "✓", "Resultado correcto"), ("wrong", "✗", "Resultado incorrecto")] %}
+  {% set on = video.review == value %}
+  <button name="value" value="{{ 'clear' if on else value }}" class="{{ value }}"
+          aria-pressed="{{ 'true' if on else 'false' }}" aria-label="{{ label }}" title="{{ label }}"
+          data-key="{{ loop.index }}">{{ symbol }}</button>
+  {% endfor %}
+</form>
+{%- endmacro %}
+
+{% macro status_badge(status) -%}
+<span class="status {{ status }}">{{ {"queued": "en cola", "running": "procesando", "done": "terminado",
+  "stopped": "detenido", "failed": "falló"}[status] }}</span>
+{%- endmacro %}

@@ -3,17 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>{% block title %}Videos{% endblock %} · video-recognition</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+  <link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ static_url('style.css') }}">
+  <script src="{{ static_url('js/common.js') }}" defer></script>
+  {% block scripts %}{% endblock %}
 </head>
 <body>
+  <a href="#main" class="skip">Saltar al contenido</a>
   <header class="top">
     <a href="/" class="brand">video-recognition</a>
-    <nav><a href="/">Análisis</a> <a href="/export/reviews.csv">Exportar revisiones</a></nav>
+    <nav aria-label="Principal">
+      <a href="/">Análisis</a>
+      <a href="/export/reviews.csv">Exportar revisiones</a>
+      <a href="/docs">API</a>
+    </nav>
   </header>
-  <main>
+  <main id="main">
     {% block content %}{% endblock %}
   </main>
-  {% block scripts %}{% endblock %}
 </body>
 </html>

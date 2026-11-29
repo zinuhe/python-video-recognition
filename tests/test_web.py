@@ -7,8 +7,10 @@ from fastapi.testclient import TestClient
 
 from video_recognition.aggregate import aggregate
 from video_recognition.detect import Detection, FrameResult
-from video_recognition.vision import VisionUnavailable
+from video_recognition.vision import VisionUnavailableError
 from video_recognition.web.app import create_app
+
+BASE = "http://127.0.0.1:8150"
 
 
 def write_video(path: Path, seconds: int = 3) -> None:
@@ -29,7 +31,7 @@ def folder(tmp_path: Path) -> Path:
 
 
 def fake_engines(settings):
-    """Dog in a_dog for 6 s, nothing elsewhere; c_broken is unreadable."""
+    """Dog in a_dog for 8 s, nothing elsewhere; c_broken is unreadable."""
 
     def process(path: Path):
         if "broken" in path.name:
@@ -41,99 +43,214 @@ def fake_engines(settings):
     return process
 
 
+def make_client(tmp_path: Path, engines=fake_engines) -> TestClient:
+    app = create_app(tmp_path / "data", engines=engines, start_worker=False)
+    return TestClient(app, base_url=BASE)
+
+
 @pytest.fixture
 def client(tmp_path: Path):
-    app = create_app(tmp_path / "data", engines=fake_engines, start_worker=False)
-    with TestClient(app) as c:
-        c.worker = app.state.worker
+    with make_client(tmp_path) as c:
         yield c
 
 
-def launch(client, folder: Path, **form) -> int:
+def run_jobs(client: TestClient) -> None:
+    while client.app.state.worker.run_next():
+        pass
+
+
+def launch(client: TestClient, folder: Path, **form) -> int:
     r = client.post("/jobs", data={"folder": str(folder), **form}, follow_redirects=False)
-    assert r.status_code == 303
+    assert r.status_code == 303, r.text
     return int(r.headers["location"].rsplit("/", 1)[1])
 
 
-def test_launch_and_run_a_job(client, folder):
-    job_id = launch(client, folder)
-    assert client.get(f"/jobs/{job_id}/status").json()["status"] == "queued"
+# --- HTML pages -------------------------------------------------------------
 
-    assert client.worker.run_next()
-    status = client.get(f"/jobs/{job_id}/status").json()
-    assert status == {"status": "done", "total": 3, "done": 3, "current": None, "message": None}
+
+def test_launch_and_run_a_job(client, folder):
+    job_id = launch(client, folder, vision="true")
+    assert client.get(f"/api/jobs/{job_id}").json()["status"] == "queued"
+
+    run_jobs(client)
+    job = client.get(f"/api/jobs/{job_id}").json()
+    assert (job["status"], job["done"], job["total"], job["white_count"]) == ("done", 3, 3, 1)
+    assert job["settings"]["vision"] is True
 
     white = client.get(f"/jobs/{job_id}?tab=white").text
-    assert "a_dog.mp4" in white and "b_empty.mp4" not in white
+    assert "a_dog.mp4" in white
+    assert "b_empty.mp4" not in white
     assert "b_empty.mp4" in client.get(f"/jobs/{job_id}?tab=discarded").text
     assert "cannot open video" in client.get(f"/jobs/{job_id}?tab=errors").text
-    assert "#" + str(job_id) in client.get("/").text
+    assert f'href="/jobs/{job_id}"' in client.get("/").text
 
 
 def test_video_page_thumbnail_and_file(client, folder):
     launch(client, folder)
-    client.worker.run_next()
+    run_jobs(client)
     video = client.app.state.db.videos(1)[0]  # a_dog
 
-    page = client.get(f"/videos/{video['id']}")
-    assert page.status_code == 200 and "Rachas por categoría" in page.text
-    assert client.get(f"/thumbs/{video['id']}.jpg").headers["content-type"] == "image/jpeg"
+    page = client.get(f"/videos/{video.id}")
+    assert page.status_code == 200
+    assert "Rachas por categoría" in page.text
+    assert client.get(f"/thumbs/{video.id}.jpg").headers["content-type"] == "image/jpeg"
 
-    r = client.get(f"/videos/{video['id']}/file", headers={"Range": "bytes=0-9"})
-    assert r.status_code == 206 and len(r.content) == 10  # seeking in the player needs ranges
+    r = client.get(f"/videos/{video.id}/file", headers={"Range": "bytes=0-9"})
+    assert r.status_code == 206  # the player needs ranges to seek
+    assert len(r.content) == 10
+    assert r.headers["content-type"] == "video/mp4"
 
 
-def test_review_and_export(client, folder):
+def test_review_from_the_page_and_export(client, folder):
     launch(client, folder)
-    client.worker.run_next()
-    video_id = client.app.state.db.videos(1)[0]["id"]
+    run_jobs(client)
+    video_id = client.app.state.db.videos(1)[0].id
 
-    r = client.post(f"/videos/{video_id}/review", data={"value": "wrong", "next": "/jobs/1"}, follow_redirects=False)
+    r = client.post(
+        f"/videos/{video_id}/review", data={"value": "wrong", "next": "/jobs/1"}, follow_redirects=False
+    )
     assert r.headers["location"] == "/jobs/1"
-    assert client.app.state.db.video(video_id)["review"] == "wrong"
+    assert client.app.state.db.video(video_id).review == "wrong"
+    assert 'aria-pressed="true"' in client.get(f"/videos/{video_id}").text
     csv = client.get("/export/reviews.csv").text
-    assert "a_dog.mp4" in csv and "wrong" in csv
+    assert "a_dog.mp4" in csv
+    assert "wrong" in csv
 
     client.post(f"/videos/{video_id}/review", data={"value": "clear"})
-    assert client.app.state.db.video(video_id)["review"] is None
+    assert client.app.state.db.video(video_id).review is None
+
+
+def test_review_rejects_unknown_values(client, folder):
+    launch(client, folder)
+    run_jobs(client)
+    assert client.post("/videos/1/review", data={"value": "maybe"}).status_code == 422
 
 
 def test_review_never_redirects_off_site(client, folder):
     launch(client, folder)
-    client.worker.run_next()
-    r = client.post("/videos/1/review", data={"value": "ok", "next": "//evil.example"}, follow_redirects=False)
+    run_jobs(client)
+    r = client.post(
+        "/videos/1/review", data={"value": "ok", "next": "//evil.example"}, follow_redirects=False
+    )
     assert r.headers["location"] == "/jobs/1"
 
 
-def test_bad_folder_is_rejected(client, tmp_path):
-    r = client.post("/jobs", data={"folder": str(tmp_path / "nope")})
-    assert "No existe esa carpeta" in r.text
+@pytest.mark.parametrize(
+    ("form", "message"),
+    [
+        ({"folder": "/does/not/exist"}, "No existe esa carpeta"),
+        ({"folder": "EMPTY"}, "no tiene videos"),
+        ({"folder": "VIDEOS", "every_s": "-1"}, "greater than or equal to 0.25"),
+    ],
+)
+def test_invalid_form_is_shown_again_with_the_error(client, tmp_path, folder, form, message):
     (tmp_path / "empty").mkdir()
-    r = client.post("/jobs", data={"folder": str(tmp_path / "empty")})
-    assert "no tiene videos" in r.text
+    form = {
+        **form,
+        "folder": form["folder"].replace("EMPTY", str(tmp_path / "empty")).replace("VIDEOS", str(folder)),
+    }
+    r = client.post("/jobs", data=form)
+    assert r.status_code == 422
+    assert message in r.text
+    assert 'aria-invalid="true"' in r.text
+    assert form["folder"] in r.text  # what the user typed is kept
+    assert client.app.state.db.jobs() == []
+
+
+def test_settings_from_the_form_reach_the_job(client, folder):
+    launch(client, folder, min_seconds="10")
+    run_jobs(client)
+    # the dog is seen 8 s: white at 5 s, discarded at 10 s
+    assert "a_dog.mp4" in client.get("/jobs/1?tab=discarded").text
 
 
 def test_cancel_a_queued_job(client, folder):
     job_id = launch(client, folder)
     client.post(f"/jobs/{job_id}/cancel")
-    assert client.get(f"/jobs/{job_id}/status").json()["status"] == "stopped"
-    assert not client.worker.run_next()
+    assert client.get(f"/api/jobs/{job_id}").json()["status"] == "stopped"
+    assert not client.app.state.worker.run_next()
 
 
 def test_vision_unavailable_fails_the_job_with_a_message(tmp_path, folder):
     def no_vision(settings):
-        raise VisionUnavailable("Ollama is not running")
+        raise VisionUnavailableError("Ollama is not running")
 
-    app = create_app(tmp_path / "data", engines=no_vision, start_worker=False)
-    with TestClient(app) as c:
+    with make_client(tmp_path, engines=no_vision) as c:
         launch(c, folder, vision="true")
-        app.state.worker.run_next()
-        status = c.get("/jobs/1/status").json()
-        assert status["status"] == "failed" and "Ollama" in status["message"]
+        run_jobs(c)
+        job = c.get("/api/jobs/1").json()
+        assert job["status"] == "failed"
+        assert "Ollama" in job["message"]
+        assert "Ollama is not running" in c.get("/jobs/1").text
 
 
-def test_settings_from_the_form_reach_the_job(client, folder):
-    launch(client, folder, min_seconds="10")
-    client.worker.run_next()
-    # the dog is seen 8 s: white at 5 s, discarded at 10 s
-    assert "a_dog.mp4" in client.get("/jobs/1?tab=discarded").text
+def test_missing_pages_render_html_for_browsers_and_json_for_the_api(client):
+    page = client.get("/jobs/99", headers={"Accept": "text/html"})
+    assert page.status_code == 404
+    assert "Análisis no encontrado" in page.text
+    assert page.headers["content-type"].startswith("text/html")
+    assert client.get("/api/jobs/99").json() == {"detail": "Análisis no encontrado"}
+
+
+# --- JSON API ---------------------------------------------------------------
+
+
+def test_api_create_list_and_read(client, folder):
+    r = client.post("/api/jobs", json={"folder": str(folder), "min_seconds": 6})
+    assert r.status_code == 201
+    job = r.json()
+    assert job["status"] == "queued"
+    assert job["settings"]["min_seconds"] == 6
+
+    run_jobs(client)
+    assert [j["id"] for j in client.get("/api/jobs").json()] == [job["id"]]
+    videos = client.get(f"/api/jobs/{job['id']}/videos").json()
+    assert [v["name"] for v in videos] == ["a_dog.mp4", "b_empty.mp4", "c_broken.mp4"]
+    white = client.get(f"/api/jobs/{job['id']}/videos", params={"white": True}).json()
+    assert [v["name"] for v in white] == ["a_dog.mp4"]
+
+    detail = client.get(f"/api/videos/{white[0]['id']}").json()
+    assert detail["result"]["categories"] == ["animal"]
+
+
+def test_api_validation_errors(client, tmp_path):
+    r = client.post("/api/jobs", json={"folder": str(tmp_path / "nope")})
+    assert r.status_code == 422
+    assert "No existe esa carpeta" in r.text
+
+
+def test_api_review(client, folder):
+    launch(client, folder)
+    run_jobs(client)
+    assert client.put("/api/videos/1/review", json={"review": "ok"}).json()["review"] == "ok"
+    assert client.put("/api/videos/1/review", json={"review": None}).json()["review"] is None
+    assert client.put("/api/videos/1/review", json={"review": "maybe"}).status_code == 422
+
+
+def test_api_cancel(client, folder):
+    job_id = launch(client, folder)
+    assert client.post(f"/api/jobs/{job_id}/cancel").json()["status"] == "stopped"
+
+
+# --- security -----------------------------------------------------------------
+
+
+def test_cross_site_posts_are_blocked(client, folder):
+    r = client.post("/jobs", data={"folder": str(folder)}, headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403
+    assert client.app.state.db.jobs() == []
+
+
+def test_same_origin_posts_are_allowed(client, folder):
+    r = client.post("/jobs", data={"folder": str(folder)}, headers={"Origin": BASE}, follow_redirects=False)
+    assert r.status_code == 303
+
+
+def test_unknown_hosts_are_rejected(client):
+    # DNS rebinding: a hostile domain resolving to 127.0.0.1
+    assert client.get("/", headers={"Host": "evil.example"}).status_code == 400
+
+
+def test_video_files_are_only_served_by_id(client):
+    assert client.get("/videos/1/file").status_code == 404
+    assert client.get("/static/../app.py").status_code == 404

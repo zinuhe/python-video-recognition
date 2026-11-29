@@ -16,13 +16,14 @@ import cv2
 from ..aggregate import VideoResult
 from ..frames import frame_at
 from ..pipeline import Settings, find_videos, process_video
-from ..vision import OllamaVision, VisionUnavailable
+from ..vision import OllamaVision, VisionUnavailableError
 from .db import Database
+from .models import JobStatus
 
 log = logging.getLogger(__name__)
 
 # Builds, for one job's settings, a function that processes one video.
-# Raises VisionUnavailable if the vision model cannot be used at all.
+# Raises VisionUnavailableError if the vision model cannot be used at all.
 EngineFactory = Callable[[Settings], Callable[[Path], VideoResult]]
 
 
@@ -98,9 +99,13 @@ class Worker:
         self._thread = threading.Thread(target=self._loop, name="video-worker", daemon=True)
         self._thread.start()
 
-    def stop(self) -> None:
+    def stop(self, timeout_s: float = 5.0) -> None:
+        """Ask the thread to stop; a video in progress may take longer than
+        `timeout_s`, and since the thread is a daemon that is fine at exit."""
         self._stop.set()
         self._wake.set()
+        if self._thread is not None:
+            self._thread.join(timeout_s)
 
     def notify(self) -> None:
         """A job was queued."""
@@ -118,42 +123,56 @@ class Worker:
         if job is None:
             return False
         try:
-            self.run_job(job["id"])
+            self.run_job(job.id)
         except Exception as e:  # never let one job kill the worker thread
-            log.exception("job %s failed", job["id"])
-            self.db.update_job(job["id"], status="failed", message=f"{type(e).__name__}: {e}", current=None)
+            log.exception("job %s failed", job.id)
+            self.db.update_job(
+                job.id, status=JobStatus.FAILED, message=f"{type(e).__name__}: {e}", current=None
+            )
         return True
+
+    def _should_stop(self, job_id: int) -> bool:
+        if self._stop.is_set():
+            return True
+        job = self.db.job(job_id)
+        return job is None or job.cancel
 
     def run_job(self, job_id: int) -> None:
         job = self.db.job(job_id)
-        settings = Settings(**json.loads(job["settings"]))
-        videos = find_videos(Path(job["folder"]))
-        self.db.update_job(job_id, status="running", total=len(videos), done=0)
+        settings = Settings(**job.settings)
+        videos = find_videos(Path(job.folder))
+        self.db.update_job(job_id, status=JobStatus.RUNNING, total=len(videos), done=0)
+        log.info("job %s: %d videos in %s", job_id, len(videos), job.folder)
 
         try:
             process = self.engines(settings)
-        except VisionUnavailable as e:
-            self.db.update_job(job_id, status="failed", message=str(e))
+        except VisionUnavailableError as e:
+            self.db.update_job(job_id, status=JobStatus.FAILED, message=str(e))
             return
 
-        for i, path in enumerate(videos):
-            if self._stop.is_set() or self.db.cancel_requested(job_id):
-                self.db.update_job(job_id, status="stopped", message="detenido por el usuario", current=None)
+        for done, path in enumerate(videos, 1):
+            if self._should_stop(job_id):
+                self.db.update_job(
+                    job_id, status=JobStatus.STOPPED, message="detenido por el usuario", current=None
+                )
                 return
             self.db.update_job(job_id, current=path.name)
             start = time.perf_counter()
             try:
                 result = process(path)
-            except VisionUnavailable as e:
-                self.db.update_job(job_id, status="stopped", message=f"{e} (en {path.name})", current=None)
+            except VisionUnavailableError as e:
+                self.db.update_job(
+                    job_id, status=JobStatus.STOPPED, message=f"{e} (en {path.name})", current=None
+                )
                 return
             except ValueError as e:
                 self.db.add_video(job_id, path, error=str(e))
             else:
                 self._store(job_id, path, result, time.perf_counter() - start)
-            self.db.update_job(job_id, done=i + 1)
+            self.db.update_job(job_id, done=done)
 
-        self.db.update_job(job_id, status="done", current=None)
+        self.db.update_job(job_id, status=JobStatus.DONE, current=None)
+        log.info("job %s done", job_id)
 
     def _store(self, job_id: int, path: Path, result: VideoResult, seconds: float) -> None:
         start_s = player_start(result)

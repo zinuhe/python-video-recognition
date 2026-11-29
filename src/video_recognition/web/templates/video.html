@@ -1,102 +1,91 @@
 {% extends "base.html" %}
+{% from "macros.html" import review_buttons %}
 {% block title %}{{ video.name }}{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/video.js') }}" defer></script>{% endblock %}
 {% block content %}
-{% set tab = 'white' if video.white else ('errors' if video.error else 'discarded') %}
-<nav class="crumbs">
-  <a href="/jobs/{{ job.id }}?tab={{ tab }}">← Análisis #{{ job.id }}</a>
+<nav class="crumbs" aria-label="Navegación entre videos">
+  <a href="/jobs/{{ job.id }}?tab={{ video.tab }}">← Análisis #{{ job.id }}</a>
   <span class="pager">
-    {% if prev_id %}<a href="/videos/{{ prev_id }}" id="prev">← anterior</a>{% endif %}
-    {% if next_id %}<a href="/videos/{{ next_id }}" id="next">siguiente →</a>{% endif %}
+    {% if prev_id %}<a href="/videos/{{ prev_id }}" rel="prev">← anterior</a>{% endif %}
+    {% if next_id %}<a href="/videos/{{ next_id }}" rel="next">siguiente →</a>{% endif %}
   </span>
 </nav>
 
 <section class="card video-head">
   <div>
     <h1>{{ video.name }}</h1>
-    <p class="muted small">{{ video.path }}</p>
+    <p class="muted small folder">{{ video.path }}</p>
     <p>
       {% if video.error %}<span class="status failed">error</span> {{ video.error }}
       {% elif video.white %}<span class="status done">white</span> {{ video.summary }}
       {% else %}<span class="status stopped">descartado</span> {{ video.summary }}{% endif %}
     </p>
   </div>
-  {% set v = video %}{% set next_url = '/videos/' ~ video.id %}
-  {% include "_review.html" %}
+  {{ review_buttons(video, "/videos/%d" | format(video.id)) }}
 </section>
 
+{% if not video.error %}
 <video id="player" controls preload="metadata" src="/videos/{{ video.id }}/file#t={{ video.start_s }}"></video>
-<p class="muted small">Atajos: ← → anterior/siguiente · 1 correcto · 2 incorrecto · espacio reproducir</p>
+<p class="muted small">Atajos: <kbd>←</kbd> <kbd>→</kbd> anterior/siguiente · <kbd>1</kbd> correcto ·
+  <kbd>2</kbd> incorrecto · <kbd>espacio</kbd> reproducir</p>
+{% endif %}
 
+{% set result = video.result %}
 {% if result %}
-<section class="details">
-  <div class="card">
-    <h2>Rachas por categoría</h2>
-    {% if not result.category_runs %}<p class="muted">Nada confirmado.</p>{% endif %}
-    {% for cat, run in result.category_runs.items() %}
-      <p>{{ 'Persona' if cat == 'person' else 'Animal' }}:
-        <b>{{ '%.1f' | format(run.longest_run_s) }} s</b> seguidos desde
-        <a href="#" data-seek="{{ run.longest_run_start_s }}">{{ '%.0f' | format(run.longest_run_start_s) }} s</a>
+<div class="details">
+  <section class="card" aria-labelledby="runs-title">
+    <h2 id="runs-title">Rachas por categoría</h2>
+    {% for category, run in result.category_runs.items() %}
+      <p>{{ "Persona" if category == "person" else "Animal" }}:
+        <b>{{ "%.1f" | format(run.longest_run_s) }} s</b> seguidos desde
+        <button type="button" class="seek" data-seek="{{ run.longest_run_start_s }}">{{ run.longest_run_start_s | clock }}</button>
         ({{ run.frames }} fotogramas confirmados)</p>
-      <div class="timeline">
-        <span style="left: {{ 100 * run.longest_run_start_s / (result.duration_s or 1) }}%;
-                     width: {{ [100 * run.longest_run_s / (result.duration_s or 1), 100] | min }}%"></span>
+      {% set duration = result.duration_s or 1 %}
+      <div class="timeline" aria-hidden="true">
+        <span style="left: {{ 100 * run.longest_run_start_s / duration }}%;
+                     width: {{ [100 * run.longest_run_s / duration, 100] | min }}%"></span>
       </div>
+    {% else %}
+      <p class="muted">Nada confirmado.</p>
     {% endfor %}
-  </div>
+  </section>
 
-  <div class="card">
-    <h2>Especies</h2>
+  <section class="card" aria-labelledby="species-title">
+    <h2 id="species-title">Especies</h2>
     <table class="labels">
-      <tr><th></th><th>Fotogramas</th><th>Por visión</th><th>Conf. YOLO máx.</th><th>Visto desde</th></tr>
-      {% for name, s in result.labels.items() %}
-      <tr><td><b>{{ name }}</b></td><td>{{ s.frames }}</td><td>{{ s.vision_frames }}</td>
-          <td>{{ '%.2f' | format(s.max_confidence) }}</td>
-          <td>{% if s.first_seen_s is not none %}<a href="#" data-seek="{{ s.first_seen_s }}">{{ '%.0f' | format(s.first_seen_s) }} s</a>{% endif %}</td></tr>
+      <thead><tr><th scope="col">Especie</th><th scope="col">Fotogramas</th><th scope="col">Por visión</th>
+        <th scope="col">Conf. YOLO máx.</th><th scope="col">Visto desde</th></tr></thead>
+      <tbody>
+      {% for group, muted in [(result.labels, false), (result.candidates, true)] %}
+        {% for name, stats in group.items() %}
+        <tr {% if muted %}class="muted"{% endif %}>
+          <th scope="row">{{ name }}{% if muted %} <small>(no cuenta)</small>{% endif %}</th>
+          <td>{{ stats.frames }}</td><td>{{ stats.vision_frames }}</td>
+          <td>{{ "%.2f" | format(stats.max_confidence) }}</td>
+          <td>{% if stats.first_seen_s is not none %}
+            <button type="button" class="seek" data-seek="{{ stats.first_seen_s }}">{{ stats.first_seen_s | clock }}</button>
+          {% endif %}</td>
+        </tr>
+        {% endfor %}
       {% endfor %}
-      {% for name, s in result.candidates.items() %}
-      <tr class="muted"><td>{{ name }} <small>(no cuenta)</small></td><td>{{ s.frames }}</td><td>{{ s.vision_frames }}</td>
-          <td>{{ '%.2f' | format(s.max_confidence) }}</td>
-          <td>{% if s.first_seen_s is not none %}<a href="#" data-seek="{{ s.first_seen_s }}">{{ '%.0f' | format(s.first_seen_s) }} s</a>{% endif %}</td></tr>
-      {% endfor %}
+      </tbody>
     </table>
-  </div>
+  </section>
 
   {% if result.vision_checks %}
-  <div class="card">
-    <h2>Modelo de visión ({{ result.vision_checks | length }} fotogramas dudosos)</h2>
+  <section class="card" aria-labelledby="vision-title">
+    <h2 id="vision-title">Modelo de visión ({{ result.vision_checks | length }} fotogramas dudosos)</h2>
     <ul class="checks">
-      {% for c in result.vision_checks %}
-      <li><a href="#" data-seek="{{ c.time_s }}">{{ '%.0f' | format(c.time_s) }} s</a>
-        {% if c.people %}{{ c.people }} persona{{ 's' if c.people > 1 }}{% endif %}
-        {{ c.animals | join(', ') }}
-        {% if not c.people and not c.animals %}<span class="muted">nada</span>{% endif %}
-        <span class="muted small">{{ c.seconds }} s</span></li>
+      {% for check in result.vision_checks %}
+      <li><button type="button" class="seek" data-seek="{{ check.time_s }}">{{ check.time_s | clock }}</button>
+        {% if check.people %}{{ check.people }} persona{{ "s" if check.people > 1 }}{% endif %}
+        {{ check.animals | join(", ") }}
+        {% if not check.people and not check.animals %}<span class="muted">nada</span>{% endif %}
+        <span class="muted small">{{ check.seconds }} s</span></li>
       {% endfor %}
     </ul>
-  </div>
+  </section>
   {% endif %}
-</section>
+</div>
 {% endif %}
-{% endblock %}
-
-{% block scripts %}
-<script>
-const player = document.getElementById("player");
-document.addEventListener("click", (e) => {
-  const a = e.target.closest("[data-seek]");
-  if (!a) return;
-  e.preventDefault();
-  player.currentTime = Number(a.dataset.seek);
-  player.play();
-});
-document.addEventListener("keydown", (e) => {
-  if (e.target.matches("input, textarea") || e.metaKey || e.ctrlKey) return;
-  const click = (sel) => { const el = document.querySelector(sel); if (el) el.click(); };
-  if (e.key === "ArrowLeft") click("#prev");
-  else if (e.key === "ArrowRight") click("#next");
-  else if (e.key === "1") click(".review .ok:not(.on)");
-  else if (e.key === "2") click(".review .wrong:not(.on)");
-  else if (e.key === " ") { e.preventDefault(); player.paused ? player.play() : player.pause(); }
-});
-</script>
 {% endblock %}

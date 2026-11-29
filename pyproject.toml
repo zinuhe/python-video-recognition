@@ -22,6 +22,7 @@ video-recognition-web = "video_recognition.web.app:main"
 dev = [
     "httpx>=0.29.0",
     "pytest>=8",
+    "ruff>=0.17.6",
 ]
 
 [build-system]
@@ -30,3 +31,20 @@ build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = [
+    # starlette's TestClient nudges towards httpx2; httpx still works.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, pyupgrade, bugbear, simplify, FastAPI rules, naming, return/raise style
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "FAST", "N", "RET", "C4", "PTH", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Path parameters are consumed by the JobDep/VideoDep dependencies, which
+# ruff cannot see through the Annotated aliases.
+"src/video_recognition/web/{api,views}.py" = ["FAST003"]

@@ -11,6 +11,7 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
 - `uv run video-recognition ... --vision` — cascade; needs Ollama running and
   `ollama pull qwen3-vl:8b`
 - `uv run video-recognition-web` — web UI on http://127.0.0.1:8150
+- `uv run ruff format . && uv run ruff check .` — format and lint (must pass)
 - `uv run pytest` — tests (no YOLO or Ollama needed: synthetic videos and a
   fake vision model)
 
@@ -37,10 +38,10 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   `VisionModel` (one `classify` method) works; tests use a fake one.
   Use the `-instruct` model tag: plain `qwen3-vl:8b` is the thinking variant
   and ignores `think=False`. Every request has a timeout (a stuck request
-  once hung a run for an hour); 3 failures in a row raise VisionUnavailable.
+  once hung a run for an hour); 3 failures in a row raise VisionUnavailableError.
 - `cli.py` — finds videos, runs the pipeline, writes JSON; progress goes to
   stderr so stdout stays valid JSON. With `-o` the report is rewritten
-  atomically after every video; on VisionUnavailable it stops, keeps what it
+  atomically after every video; on VisionUnavailableError it stops, keeps what it
   has (`complete: false`, `stopped`) and exits 2.
 
 - `pipeline.py` — `Settings` and `process_video`, shared by the CLI and the web.
@@ -48,17 +49,37 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
 ### Web (`src/video_recognition/web/`)
 
 FastAPI + Jinja, server-rendered, no JS build step. Local only (127.0.0.1).
+Two routers over the same services: `api.py` (JSON under `/api`, Pydantic
+models, documented at `/docs`) and `views.py` (HTML). Every HTML action is a
+plain form POST answered with a 303 redirect, so pages work without JS;
+`static/js/` only adds live progress, seeking and shortcuts.
 
-- `app.py` — `create_app(data_dir, engines, start_worker)` is a factory so
-  tests get their own database and a fake engine; never import a global app.
-  Video files are served only by id (paths the worker stored), with range
-  requests so the player can seek.
+- `app.py` — `create_app(data_dir, engines, *, start_worker, allowed_hosts)`
+  is a factory so tests get their own database and a fake engine; never
+  import a global app. HTTP errors render `error.html` for browsers and JSON
+  for `/api`.
+- `deps.py` — `Annotated` dependencies (`DbDep`, `JobDep`, `VideoDep`, …) and
+  the Jinja environment (`static_url` adds the file mtime for cache busting).
+  Path params like `job_id` are consumed by `JobDep`/`VideoDep`; ruff's
+  FAST003 cannot see that and is ignored for those two files.
+- `models.py` — `JobStatus`/`Review` StrEnums, frozen dataclasses for stored
+  rows (`Job`, `Video`), and the API schemas. `JobCreate` validates the folder
+  (exists, holds videos) and is used by both the form and the API; the form
+  re-renders with per-field errors and status 422.
+- `services.py` — actions shared by both routers (queue, cancel, CSV export).
+- `security.py` — rejects cross-site writes (Origin/Referer check);
+  `TrustedHostMiddleware` blocks DNS rebinding. Tests use base_url
+  `http://127.0.0.1:8150`.
 - `worker.py` — one background thread runs queued jobs one at a time (YOLO
   and the vision model share the GPU). `EngineFactory` builds the per-job
   video processor; tests replace it so they need no YOLO or Ollama. Jobs left
   `running` by a previous process are marked `stopped` on startup.
-- `db.py` — plain sqlite3, one connection per call (WAL). Tables `jobs`
-  and `videos`; `videos.review` holds the user's ✓/✗.
+- `db.py` — plain sqlite3, one connection per call (WAL), returns the
+  dataclasses. `update_job`/`add_video` only accept whitelisted columns.
+  Video files are served only by id (paths the worker stored), with range
+  requests so the player can seek.
+- Templates: `macros.html` holds `review_buttons` and `status_badge`; keep
+  accessibility attributes (`aria-pressed`, `aria-current`, labels) intact.
 - Runtime data (`app.db`, `thumbs/`) lives in `VIDEO_RECOGNITION_DATA_DIR`
   (default `./data`, git-ignored).
 

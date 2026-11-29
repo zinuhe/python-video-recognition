@@ -7,16 +7,20 @@ user on one machine.
 
 import json
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Any
+
+from .models import Job, JobStatus, Review, Video
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
     id          INTEGER PRIMARY KEY,
     folder      TEXT NOT NULL,
     settings    TEXT NOT NULL,              -- JSON of pipeline.Settings
-    status      TEXT NOT NULL DEFAULT 'queued',  -- queued, running, done, stopped, failed
+    status      TEXT NOT NULL DEFAULT 'queued',
     total       INTEGER NOT NULL DEFAULT 0,
     done        INTEGER NOT NULL DEFAULT 0,
     current     TEXT,                       -- file name being processed
@@ -43,21 +47,36 @@ CREATE TABLE IF NOT EXISTS videos (
 CREATE INDEX IF NOT EXISTS videos_job ON videos(job_id);
 """
 
+# Columns callers may set; anything else is a programming error, and keeping
+# the list explicit means column names in the SQL never come from outside.
+JOB_FIELDS = {"status", "total", "done", "current", "message", "cancel", "finished_at"}
+VIDEO_FIELDS = {"white", "categories", "summary", "start_s", "result", "error", "seconds"}
+FINISHED = {JobStatus.DONE, JobStatus.STOPPED, JobStatus.FAILED}
+SELECT_JOBS = """
+    SELECT j.*, (SELECT COUNT(*) FROM videos v WHERE v.job_id = j.id AND v.white = 1) AS white_count
+    FROM jobs j
+"""
+
 
 def now() -> str:
     return datetime.now().isoformat(timespec="seconds")
+
+
+def _check(fields: dict[str, Any], allowed: set[str]) -> None:
+    if unknown := fields.keys() - allowed:
+        raise ValueError(f"unknown columns: {sorted(unknown)}")
 
 
 class Database:
     def __init__(self, path: Path):
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        with self.connect() as db:
+        with self._connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
 
     @contextmanager
-    def connect(self):
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
         try:
@@ -68,78 +87,82 @@ class Database:
 
     # --- jobs -------------------------------------------------------------
 
-    def create_job(self, folder: str, settings: dict) -> int:
-        with self.connect() as db:
-            cur = db.execute(
+    def create_job(self, folder: Path, settings: dict[str, Any]) -> Job:
+        with self._connect() as db:
+            job_id = db.execute(
                 "INSERT INTO jobs (folder, settings, created_at) VALUES (?, ?, ?)",
-                (folder, json.dumps(settings), now()),
-            )
-            return cur.lastrowid
+                (str(folder), json.dumps(settings), now()),
+            ).lastrowid
+        return self.job(job_id)
 
-    def job(self, job_id: int) -> sqlite3.Row | None:
-        with self.connect() as db:
-            return db.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    def job(self, job_id: int) -> Job | None:
+        with self._connect() as db:
+            row = db.execute(SELECT_JOBS + " WHERE j.id = ?", (job_id,)).fetchone()
+        return Job.from_row(row) if row else None
 
-    def jobs(self) -> list[sqlite3.Row]:
-        with self.connect() as db:
-            return db.execute(
-                """SELECT j.*,
-                          (SELECT COUNT(*) FROM videos v WHERE v.job_id = j.id AND v.white = 1) AS white_count
-                   FROM jobs j ORDER BY j.id DESC"""
-            ).fetchall()
+    def jobs(self) -> list[Job]:
+        with self._connect() as db:
+            rows = db.execute(SELECT_JOBS + " ORDER BY j.id DESC").fetchall()
+        return [Job.from_row(r) for r in rows]
 
-    def next_queued_job(self) -> sqlite3.Row | None:
-        with self.connect() as db:
-            return db.execute("SELECT * FROM jobs WHERE status = 'queued' ORDER BY id LIMIT 1").fetchone()
+    def next_queued_job(self) -> Job | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT id FROM jobs WHERE status = ? ORDER BY id LIMIT 1", (JobStatus.QUEUED,)
+            ).fetchone()
+        return self.job(row["id"]) if row else None
 
-    def update_job(self, job_id: int, **fields) -> None:
-        if fields.get("status") in ("done", "stopped", "failed"):
+    def update_job(self, job_id: int, **fields: Any) -> None:
+        _check(fields, JOB_FIELDS)
+        if fields.get("status") in FINISHED:
             fields.setdefault("finished_at", now())
-        cols = ", ".join(f"{k} = ?" for k in fields)
-        with self.connect() as db:
-            db.execute(f"UPDATE jobs SET {cols} WHERE id = ?", (*fields.values(), job_id))
-
-    def cancel_requested(self, job_id: int) -> bool:
-        with self.connect() as db:
-            row = db.execute("SELECT cancel FROM jobs WHERE id = ?", (job_id,)).fetchone()
-            return bool(row and row["cancel"])
+        assignments = ", ".join(f"{column} = ?" for column in fields)
+        with self._connect() as db:
+            db.execute(f"UPDATE jobs SET {assignments} WHERE id = ?", (*fields.values(), job_id))
 
     def mark_interrupted_jobs(self) -> None:
         """Jobs left running by a previous server process will never finish."""
-        with self.connect() as db:
+        with self._connect() as db:
             db.execute(
-                "UPDATE jobs SET status = 'stopped', message = 'el servidor se reinició', finished_at = ? "
-                "WHERE status = 'running'",
-                (now(),),
+                "UPDATE jobs SET status = ?, message = ?, finished_at = ? WHERE status = ?",
+                (JobStatus.STOPPED, "el servidor se reinició", now(), JobStatus.RUNNING),
             )
 
     # --- videos -----------------------------------------------------------
 
-    def add_video(self, job_id: int, path: Path, **fields) -> int:
-        fields = {"job_id": job_id, "path": str(path), "name": path.name, **fields}
-        cols = ", ".join(fields)
-        marks = ", ".join("?" for _ in fields)
-        with self.connect() as db:
-            return db.execute(f"INSERT INTO videos ({cols}) VALUES ({marks})", tuple(fields.values())).lastrowid
+    def add_video(self, job_id: int, path: Path, **fields: Any) -> int:
+        _check(fields, VIDEO_FIELDS)
+        values = {"job_id": job_id, "path": str(path), "name": path.name, **fields}
+        columns = ", ".join(values)
+        marks = ", ".join("?" * len(values))
+        with self._connect() as db:
+            return db.execute(
+                f"INSERT INTO videos ({columns}) VALUES ({marks})", tuple(values.values())
+            ).lastrowid
 
-    def video(self, video_id: int) -> sqlite3.Row | None:
-        with self.connect() as db:
-            return db.execute("SELECT * FROM videos WHERE id = ?", (video_id,)).fetchone()
+    def video(self, video_id: int) -> Video | None:
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM videos WHERE id = ?", (video_id,)).fetchone()
+        return Video.from_row(row) if row else None
 
-    def videos(self, job_id: int) -> list[sqlite3.Row]:
-        with self.connect() as db:
-            return db.execute("SELECT * FROM videos WHERE job_id = ? ORDER BY name", (job_id,)).fetchall()
+    def videos(self, job_id: int) -> list[Video]:
+        with self._connect() as db:
+            rows = db.execute("SELECT * FROM videos WHERE job_id = ? ORDER BY name", (job_id,)).fetchall()
+        return [Video.from_row(r) for r in rows]
 
-    def set_review(self, video_id: int, review: str | None) -> None:
-        with self.connect() as db:
+    def set_review(self, video_id: int, review: Review | None) -> None:
+        with self._connect() as db:
             db.execute(
                 "UPDATE videos SET review = ?, reviewed_at = ? WHERE id = ?",
                 (review, now() if review else None, video_id),
             )
 
-    def reviewed(self) -> list[sqlite3.Row]:
-        with self.connect() as db:
-            return db.execute(
-                """SELECT v.*, j.folder, j.settings FROM videos v JOIN jobs j ON j.id = v.job_id
-                   WHERE v.review IS NOT NULL ORDER BY v.reviewed_at"""
+    def reviewed(self) -> list[tuple[Video, str, dict[str, Any]]]:
+        """Reviewed videos with their job's folder and settings, oldest review first."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT v.*, j.folder AS job_folder, j.settings AS job_settings "
+                "FROM videos v JOIN jobs j ON j.id = v.job_id "
+                "WHERE v.review IS NOT NULL ORDER BY v.reviewed_at"
             ).fetchall()
+        return [(Video.from_row(r), r["job_folder"], json.loads(r["job_settings"])) for r in rows]

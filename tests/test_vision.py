@@ -4,7 +4,7 @@ import pytest
 
 from video_recognition.aggregate import Thresholds, aggregate
 from video_recognition.detect import Detection, FrameResult
-from video_recognition.vision import VisionUnavailable, apply_vision, needs_vision
+from video_recognition.vision import VisionUnavailableError, apply_vision, needs_vision
 
 IMAGE = np.zeros((8, 8, 3), dtype=np.uint8)
 
@@ -85,9 +85,9 @@ def test_without_vision_model_frames_pass_through():
 class FlakyVision:
     """Fails on the frames whose time is in `fail_at`."""
 
-    def __init__(self, fail_at: set[float], error: Exception = ConnectionError("down")):
+    def __init__(self, fail_at: set[float], error: Exception | None = None):
         self.fail_at = fail_at
-        self.error = error
+        self.error = error or ConnectionError("down")
 
     def classify(self, image):
         raise_now = self.current in self.fail_at
@@ -119,7 +119,7 @@ def test_timeouts_count_as_failures():
 
 def test_three_failures_in_a_row_stop_the_run():
     frames = [frame(t, ("person", 0.5)) for t in range(5)]
-    with pytest.raises(VisionUnavailable):
+    with pytest.raises(VisionUnavailableError):
         run(FlakyVision({1, 2, 3}), frames)
 
 

@@ -1,0 +1,49 @@
+"""JSON API under /api. Documented at /docs."""
+
+from fastapi import APIRouter, status
+
+from .deps import DbDep, JobDep, VideoDep, WorkerDep
+from .models import JobCreate, JobOut, ReviewIn, VideoDetailOut, VideoOut
+from .services import cancel_job, queue_job
+
+router = APIRouter(prefix="/api", tags=["api"])
+
+
+@router.get("/jobs")
+def list_jobs(db: DbDep) -> list[JobOut]:
+    return [JobOut.model_validate(job) for job in db.jobs()]
+
+
+@router.post("/jobs", status_code=status.HTTP_201_CREATED)
+def create_job(body: JobCreate, db: DbDep, worker: WorkerDep) -> JobOut:
+    return JobOut.model_validate(queue_job(body, db, worker))
+
+
+@router.get("/jobs/{job_id}")
+def read_job(job: JobDep) -> JobOut:
+    return JobOut.model_validate(job)
+
+
+@router.post("/jobs/{job_id}/cancel")
+def cancel(job: JobDep, db: DbDep) -> JobOut:
+    cancel_job(job, db)
+    return JobOut.model_validate(db.job(job.id))
+
+
+@router.get("/jobs/{job_id}/videos")
+def list_videos(job: JobDep, db: DbDep, white: bool | None = None) -> list[VideoOut]:
+    videos = db.videos(job.id)
+    if white is not None:
+        videos = [v for v in videos if v.white == white and not v.error]
+    return [VideoOut.model_validate(v) for v in videos]
+
+
+@router.get("/videos/{video_id}")
+def read_video(video: VideoDep) -> VideoDetailOut:
+    return VideoDetailOut.model_validate(video)
+
+
+@router.put("/videos/{video_id}/review")
+def set_review(video: VideoDep, body: ReviewIn, db: DbDep) -> VideoOut:
+    db.set_review(video.id, body.review)
+    return VideoOut.model_validate(db.video(video.id))

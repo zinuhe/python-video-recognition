@@ -1,8 +1,0 @@
-{# Review buttons for one video. Needs `v` (video row) and `next_url`. #}
-<form method="post" action="/videos/{{ v.id }}/review" class="review">
-  <input type="hidden" name="next" value="{{ next_url }}">
-  <button name="value" value="{{ 'clear' if v.review == 'ok' else 'ok' }}"
-          class="ok {{ 'on' if v.review == 'ok' }}" title="El resultado es correcto">✓</button>
-  <button name="value" value="{{ 'clear' if v.review == 'wrong' else 'wrong' }}"
-          class="wrong {{ 'on' if v.review == 'wrong' }}" title="El resultado es incorrecto">✗</button>
-</form>

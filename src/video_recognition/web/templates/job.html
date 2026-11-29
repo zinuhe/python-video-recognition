@@ -1,82 +1,62 @@
 {% extends "base.html" %}
+{% from "macros.html" import review_buttons, status_badge %}
 {% block title %}Análisis #{{ job.id }}{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/job.js') }}" defer></script>{% endblock %}
 {% block content %}
 <section class="card job-head">
   <h1>Análisis #{{ job.id }}</h1>
   <p class="folder">{{ job.folder }}</p>
-  <div id="progress" data-job="{{ job.id }}" data-status="{{ job.status }}" data-done="{{ job.done }}">
-    <span class="status {{ job.status }}" id="p-status">{{ job.status }}</span>
-    <span id="p-count">{{ job.done }}/{{ job.total }} videos</span>
-    <progress max="{{ job.total or 1 }}" value="{{ job.done }}" id="p-bar"></progress>
-    <span class="muted" id="p-current">{% if job.current %}procesando {{ job.current }}{% endif %}</span>
-    {% if job.status in ('queued', 'running') %}
+  <div id="progress" data-job="{{ job.id }}" data-active="{{ job.status.active | lower }}" data-done="{{ job.done }}">
+    <span id="p-status">{{ status_badge(job.status) }}</span>
+    <progress id="p-bar" max="{{ job.total or 1 }}" value="{{ job.done }}" aria-labelledby="p-count"></progress>
+    <span id="p-count" aria-live="polite">{{ job.done }}/{{ job.total }} videos</span>
+    <span class="muted" id="p-current">{% if job.current %}{{ job.current }}{% endif %}</span>
+    {% if job.status.active %}
     <form method="post" action="/jobs/{{ job.id }}/cancel" class="inline">
       <button class="secondary">Detener</button>
     </form>
     {% endif %}
-    <a href="" id="p-reload" class="hidden">Hay resultados nuevos · recargar</a>
+    <a href="" id="p-reload" hidden>Hay resultados nuevos · recargar</a>
   </div>
-  {% if job.message %}<p class="error">{{ job.message }}</p>{% endif %}
+  {% if job.message %}<p class="error" role="alert">{{ job.message }}</p>{% endif %}
   <p class="muted small">
-    White = persona o animal visto claramente {{ settings.min_seconds }} s seguidos ·
-    1 fotograma cada {{ settings.every_s }} s ·
-    {% if settings.vision %}dudosos revisados con {{ settings.vision_model }}{% else %}solo YOLO{% endif %}
+    White = persona o animal visto claramente {{ job.settings.min_seconds }} s seguidos ·
+    1 fotograma cada {{ job.settings.every_s }} s ·
+    {% if job.settings.vision %}dudosos revisados con {{ job.settings.vision_model }}{% else %}solo YOLO{% endif %}
     {% if reviewed %}· revisados {{ reviewed }}, incorrectos {{ wrong }}{% endif %}
   </p>
 </section>
 
-<nav class="tabs">
-  <a href="?tab=white" class="{{ 'on' if tab == 'white' }}">White ({{ groups.white | length }})</a>
-  <a href="?tab=discarded" class="{{ 'on' if tab == 'discarded' }}">Descartados ({{ groups.discarded | length }})</a>
-  {% if groups.errors %}<a href="?tab=errors" class="{{ 'on' if tab == 'errors' }}">Errores ({{ groups.errors | length }})</a>{% endif %}
+<nav class="tabs" aria-label="Resultados">
+  {% for name, label in [("white", "White"), ("discarded", "Descartados"), ("errors", "Errores")] %}
+    {% if name != "errors" or groups.errors %}
+    <a href="?tab={{ name }}" {% if tab == name %}aria-current="page"{% endif %}>{{ label }} ({{ groups[name] | length }})</a>
+    {% endif %}
+  {% endfor %}
 </nav>
 
-{% set next_url = '/jobs/' ~ job.id ~ '?tab=' ~ tab %}
-{% if tab == 'errors' %}
+{% set next_url = "/jobs/%d?tab=%s" | format(job.id, tab) %}
+{% if tab == "errors" %}
   <ul class="errors">
-  {% for v in groups.errors %}<li><b>{{ v.name }}</b>: {{ v.error }}</li>{% endfor %}
+  {% for video in groups.errors %}<li><b>{{ video.name }}</b>: {{ video.error }}</li>{% endfor %}
   </ul>
+{% elif not groups[tab] %}
+  <p class="muted">Nada por aquí{% if job.status.active %} todavía{% endif %}.</p>
 {% else %}
-  {% if not groups[tab] %}<p class="muted">Nada por aquí{% if job.status in ('queued', 'running') %} todavía{% endif %}.</p>{% endif %}
-  <div class="grid">
-    {% for v in groups[tab] %}
-    <article class="tile {{ 'reviewed-' ~ v.review if v.review }}">
-      <a href="/videos/{{ v.id }}" class="thumb">
-        <img src="/thumbs/{{ v.id }}.jpg" alt="" loading="lazy" onerror="this.classList.add('missing')">
-        <span class="at">{{ '%d:%02d' | format(v.start_s // 60, v.start_s % 60) }}</span>
+  <ul class="grid">
+    {% for video in groups[tab] %}
+    <li class="tile" {% if video.review %}data-review="{{ video.review }}"{% endif %}>
+      <a href="/videos/{{ video.id }}" class="thumb" aria-label="Abrir {{ video.name }}">
+        <img src="/thumbs/{{ video.id }}.jpg" alt="" loading="lazy" width="480" height="270">
+        <span class="at">{{ video.start_s | clock }}</span>
       </a>
       <div class="meta">
-        <a href="/videos/{{ v.id }}" class="name">{{ v.name }}</a>
-        <p class="summary">{{ v.summary }}</p>
+        <a href="/videos/{{ video.id }}" class="name">{{ video.name }}</a>
+        <p class="summary">{{ video.summary }}</p>
       </div>
-      {% include "_review.html" %}
-    </article>
+      {{ review_buttons(video, next_url) }}
+    </li>
     {% endfor %}
-  </div>
+  </ul>
 {% endif %}
-{% endblock %}
-
-{% block scripts %}
-<script>
-// While the job runs, poll its status: update the bar, offer a reload when
-// new videos are ready, and reload once by itself when it finishes.
-(function () {
-  const box = document.getElementById("progress");
-  if (!["queued", "running"].includes(box.dataset.status)) return;
-  const shownDone = Number(box.dataset.done);
-  const timer = setInterval(async () => {
-    const r = await fetch(`/jobs/${box.dataset.job}/status`);
-    if (!r.ok) return;
-    const s = await r.json();
-    document.getElementById("p-status").textContent = s.status;
-    document.getElementById("p-status").className = "status " + s.status;
-    document.getElementById("p-count").textContent = `${s.done}/${s.total} videos`;
-    const bar = document.getElementById("p-bar");
-    bar.max = s.total || 1; bar.value = s.done;
-    document.getElementById("p-current").textContent = s.current ? "procesando " + s.current : "";
-    if (s.done > shownDone) document.getElementById("p-reload").classList.remove("hidden");
-    if (!["queued", "running"].includes(s.status)) { clearInterval(timer); location.reload(); }
-  }, 3000);
-})();
-</script>
 {% endblock %}

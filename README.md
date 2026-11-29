@@ -24,6 +24,7 @@ Abre http://127.0.0.1:8150. Desde ahí:
   Atajos: ← → anterior/siguiente, 1 correcto, 2 incorrecto.
 - **Marcar** cada resultado como correcto ✓ o incorrecto ✗ y exportar las
   revisiones a CSV (`/export/reviews.csv`) para calibrar los umbrales.
+- **API JSON** en `/api/...`, documentada en http://127.0.0.1:8150/docs.
 
 Solo escucha en `127.0.0.1`. Los videos se leen en su sitio, no se copian.
 La base SQLite y las miniaturas se guardan en `data/` (otra carpeta con
@@ -98,6 +99,18 @@ regla), `category_runs` (racha más larga de cada categoría y dónde empieza),
 propia racha, confianza máxima de YOLO y cuántos confirmó el modelo de
 visión), `candidates` (todo lo demás que se vio),
 `doubtful_frames_s` y `vision_checks` (qué respondió el modelo de visión).
+
+## Desarrollo
+
+```bash
+uv run ruff format . && uv run ruff check .
+```
+
+```bash
+uv run pytest
+```
+
+Las pruebas no necesitan YOLO ni Ollama: usan videos sintéticos y modelos falsos.
 
 ## Próximos pasos
 
