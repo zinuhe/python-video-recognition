@@ -84,7 +84,9 @@ def test_launch_and_run_a_job(client, folder):
     assert "b_empty.mp4" not in white
     assert "b_empty.mp4" in client.get(f"/jobs/{job_id}?tab=discarded").text
     assert "cannot open video" in client.get(f"/jobs/{job_id}?tab=errors").text
-    assert f'href="/jobs/{job_id}"' in client.get("/").text
+    home = client.get("/").text
+    assert f'href="/jobs/{job_id}"' in home
+    assert "<td>3</td>" in home and "3/3" not in home  # finished: just the total
 
 
 def test_processing_time_is_shown(client, folder):

@@ -83,7 +83,7 @@
       <td><a href="/jobs/{{ job.id }}">{{ job.id }}</a></td>
       <td class="folder" title="{{ job.folder }}"><a href="/jobs/{{ job.id }}">{{ job.folder.split('/')[-2:] | join('/') }}</a></td>
       <td>{{ status_badge(job.status) }}</td>
-      <td>{{ job.done }}/{{ job.total }}</td>
+      <td>{% if job.status == "done" %}{{ job.total }}{% else %}{{ job.done }}/{{ job.total }}{% endif %}</td>
       <td>{{ job.white_count }}</td>
       <td class="muted">{% if job.seconds %}{{ job.seconds | duration }}{% endif %}</td>
       <td class="muted">{{ job.created_at | short_datetime }}</td>
