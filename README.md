@@ -24,7 +24,8 @@ Opciones principales:
 | `--model` | `yolo11n.pt` | pesos de YOLO (`yolo11s/m/l/x.pt` son más precisos y lentos) |
 | `--low` | 0.3 | se ignoran detecciones por debajo |
 | `--high` | 0.7 | confianza que cuenta como segura |
-| `--min-frames` | 2 | fotogramas seguros necesarios para etiquetar el video |
+| `--min-seconds` | 5 | segundos seguidos que el sujeto debe verse claramente |
+| `--max-gap` | 2 | segundos sin verlo que se toleran dentro de esa racha |
 | `--vision` | apagado | manda los fotogramas dudosos al modelo de visión |
 | `--vision-model` | `qwen3-vl:8b` | modelo de Ollama |
 | `--vision-empty` | apagado | manda también los fotogramas donde YOLO no vio nada |
@@ -41,20 +42,29 @@ Puede nombrar animales que YOLO no conoce (por ejemplo `squirrel`).
 uv run video-recognition ~/Videos/carpeta --vision -o results/salida.json
 ```
 
-Cuesta unos 2–5 s por fotograma consultado, frente a milisegundos de YOLO.
+Cuesta varios segundos por fotograma consultado (5–10 s medidos con
+`qwen3-vl:8b`), frente a milisegundos de YOLO.
+
+## Regla: lista white o descartado
+
+Un video va a **white** si una persona o un animal se ve **claramente** durante
+al menos `--min-seconds` (5) **seguidos**. Claramente significa YOLO con
+confianza ≥ `--high`, o el modelo de visión confirmándolo en un fotograma
+dudoso; lo que solo se ve dudoso nunca cuenta. Huecos de hasta `--max-gap` (2)
+segundos sin verlo no cortan la racha (alguien que pasa detrás de un árbol).
+Todo lo demás va a **discarded**.
 
 ## Salida
 
-Por video: `categories` (`person`, `animal`), `labels` (clase YOLO con
-fotogramas seguros, confianza máxima y primer segundo visto),
-`candidates` (vistas pero con pocos fotogramas seguros) y
-`doubtful_frames_s` (fotogramas con confianza entre `--low` y `--high`) y
-`vision_checks` (qué respondió el modelo de visión en cada fotograma
-consultado). En `labels`, `vision_frames` dice cuántos fotogramas confirmó
-el modelo de visión.
+Un JSON con `settings` (los umbrales usados), `white`, `discarded` y `errors`
+(videos que no se pudieron leer). Por video: `categories` (`person`,
+`animal`), `labels` (lo que cumplió la regla: fotogramas confirmados,
+`longest_run_s`, dónde empieza, confianza máxima de YOLO y cuántos confirmó el
+modelo de visión), `candidates` (visto, pero sin racha suficiente),
+`doubtful_frames_s` y `vision_checks` (qué respondió el modelo de visión).
 
 ## Próximos pasos
 
-- Calibrar `--high`/`--low`/`--min-frames` con videos reales etiquetados a mano.
+- Calibrar `--high`/`--low` con videos reales etiquetados a mano.
 - Comparar `qwen3-vl`, `gemma3` y `llama3.2-vision` en los casos dudosos.
 - Opción para mover/copiar videos a carpetas por etiqueta.

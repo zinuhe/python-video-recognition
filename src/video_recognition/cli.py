@@ -36,7 +36,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--device", help="mps, cpu or cuda (default: mps when available)")
     ap.add_argument("--low", type=float, default=0.3, help="ignore detections below this confidence")
     ap.add_argument("--high", type=float, default=0.7, help="confidence that counts as sure")
-    ap.add_argument("--min-frames", type=int, default=2, help="sure frames needed to tag a video")
+    ap.add_argument("--min-seconds", type=float, default=5.0, help="seconds a subject must be seen clearly in a row (default 5)")
+    ap.add_argument("--max-gap", type=float, default=2.0, help="unseen seconds tolerated inside a run (default 2)")
     ap.add_argument("--vision", action="store_true", help="send doubtful frames to a vision model in Ollama")
     ap.add_argument("--vision-model", default=DEFAULT_MODEL, help=f"Ollama model (default {DEFAULT_MODEL})")
     ap.add_argument("--vision-empty", action="store_true", help="also send frames where YOLO saw nothing")
@@ -63,8 +64,22 @@ def main(argv: list[str] | None = None) -> int:
     from .detect import Detector  # imports torch, so only once we have work
 
     detector = Detector(model=args.model, device=args.device, min_conf=args.low)
-    thresholds = Thresholds(high=args.high, min_frames=args.min_frames)
-    results = []
+    thresholds = Thresholds(high=args.high, min_seconds=args.min_seconds, max_gap_s=args.max_gap)
+    report: dict = {
+        "settings": {
+            "every_s": args.every,
+            "model": args.model,
+            "low": args.low,
+            "high": args.high,
+            "min_seconds": args.min_seconds,
+            "max_gap_s": args.max_gap,
+            "vision_model": args.vision_model if vision else None,
+            "vision_empty": args.vision_empty if vision else None,
+        },
+        "white": [],
+        "discarded": [],
+        "errors": [],
+    }
 
     for i, path in enumerate(videos, 1):
         start = time.perf_counter()
@@ -72,12 +87,16 @@ def main(argv: list[str] | None = None) -> int:
             info = video_info(path)
             frames = detector.detect(sample_frames(path, args.every))
             frames = apply_vision(frames, vision, args.high, include_empty=args.vision_empty)
-            result = aggregate(str(path), info.duration_s, frames, thresholds)
+            result = aggregate(str(path), info.duration_s, frames, thresholds, every_s=args.every)
         except ValueError as e:
             print(f"[{i}/{len(videos)}] {path.name}: {e}", file=sys.stderr)
+            report["errors"].append({"video": str(path), "error": str(e)})
             continue
         elapsed = time.perf_counter() - start
-        tags = ", ".join(result.labels) or "no subject"
+        if result.white:
+            tags = "WHITE " + ", ".join(f"{k} {v.longest_run_s:.0f}s" for k, v in result.labels.items())
+        else:
+            tags = "discarded"
         checked = f", {len(result.vision_checks)} checked by vision" if vision else ""
         print(
             f"[{i}/{len(videos)}] {path.name}: {tags} "
@@ -85,9 +104,10 @@ def main(argv: list[str] | None = None) -> int:
             f"{elapsed:.1f}s)",
             file=sys.stderr,
         )
-        results.append(result.to_dict())
+        report["white" if result.white else "discarded"].append(result.to_dict())
 
-    text = json.dumps(results, indent=2, ensure_ascii=False)
+    print(f"{len(report['white'])} white, {len(report['discarded'])} discarded", file=sys.stderr)
+    text = json.dumps(report, indent=2, ensure_ascii=False)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text + "\n")

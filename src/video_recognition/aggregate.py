@@ -1,11 +1,15 @@
 """Turn per-frame detections into one verdict per video.
 
-A frame counts as *confident* for a label when YOLO saw it with confidence
->= `high`. Detections between `min_conf` (the detector's cut-off) and `high`
-make the frame *doubtful*. If the vision model looked at a doubtful frame,
-its answer replaces YOLO's doubtful labels in that frame: what it saw counts
-as confirmed, what it did not see is dropped. A label is present in the
-video when it was confirmed in at least `min_frames` frames.
+A frame *confirms* a label when YOLO saw it with confidence >= `high`.
+Detections between `min_conf` (the detector's cut-off) and `high` make the
+frame *doubtful*. If the vision model looked at a doubtful frame, its answer
+replaces YOLO's doubtful labels in that frame: what it saw is confirmed,
+what it did not see is dropped. Unconfirmed sightings never count.
+
+A label is present in the video when it was confirmed for at least
+`min_seconds` in a row. Short gaps (up to `max_gap_s` without a confirmed
+sighting, e.g. someone walking behind a tree) do not break the run.
+A video goes to the "white" list when at least one label is present.
 """
 
 from collections.abc import Iterable
@@ -17,7 +21,8 @@ from .detect import FrameResult, VisionCheck, category_of
 @dataclass
 class Thresholds:
     high: float = 0.7
-    min_frames: int = 2
+    min_seconds: float = 5.0
+    max_gap_s: float = 2.0
 
 
 @dataclass
@@ -26,6 +31,8 @@ class LabelStats:
     vision_frames: int = 0  # of those, how many the vision model confirmed
     max_confidence: float = 0.0  # best YOLO confidence; 0 if only the vision model saw it
     first_seen_s: float | None = None
+    longest_run_s: float = 0.0  # longest stretch confirmed in a row, gaps tolerated
+    longest_run_start_s: float | None = None
 
 
 @dataclass
@@ -34,10 +41,14 @@ class VideoResult:
     duration_s: float
     frames_sampled: int
     categories: list[str]  # "person" and/or "animal"; empty means no subject
-    labels: dict[str, LabelStats]  # only labels that passed min_frames
+    labels: dict[str, LabelStats]  # labels seen clearly for long enough
     doubtful_frames_s: list[float] = field(default_factory=list)
     vision_checks: list[VisionCheck] = field(default_factory=list)
-    candidates: dict[str, LabelStats] = field(default_factory=dict)  # seen, but too few frames
+    candidates: dict[str, LabelStats] = field(default_factory=dict)  # seen, but not long enough
+
+    @property
+    def white(self) -> bool:
+        return bool(self.labels)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -49,13 +60,34 @@ def label_category(label: str) -> str:
     return category_of(label) or "animal"
 
 
+def longest_run(times: list[float], every_s: float, max_gap_s: float) -> tuple[float, float | None]:
+    """Longest run of sightings at sorted `times`, as (duration, start).
+
+    Each sighting stands for one sampling interval, so five sightings one
+    second apart make a 5 s run. Consecutive sightings stay in one run when
+    at most `max_gap_s` of unseen time lies between them.
+    """
+    best, best_start = 0.0, None
+    start = prev = None
+    for t in times:
+        if prev is None or t - prev - every_s > max_gap_s + 1e-6:
+            start = t
+        prev = t
+        duration = round(t - start + every_s, 3)
+        if duration > best:
+            best, best_start = duration, start
+    return best, best_start
+
+
 def aggregate(
     video: str,
     duration_s: float,
     frames: Iterable[FrameResult],
     thresholds: Thresholds = Thresholds(),
+    every_s: float = 1.0,
 ) -> VideoResult:
     stats: dict[str, LabelStats] = {}
+    seen_at: dict[str, list[float]] = {}
     doubtful: list[float] = []
     checks: list[VisionCheck] = []
     sampled = 0
@@ -66,6 +98,7 @@ def aggregate(
         s.vision_frames += by_vision
         if s.first_seen_s is None:
             s.first_seen_s = time_s
+        seen_at.setdefault(label, []).append(time_s)
 
     for frame in frames:
         sampled += 1
@@ -85,7 +118,11 @@ def aggregate(
             for label in frame.vision.labels - sure:
                 confirm(label, frame.time_s, by_vision=True)
 
-    labels = {k: v for k, v in stats.items() if v.frames >= thresholds.min_frames}
+    for label, times in seen_at.items():
+        s = stats[label]
+        s.longest_run_s, s.longest_run_start_s = longest_run(times, every_s, thresholds.max_gap_s)
+
+    labels = {k: v for k, v in stats.items() if v.longest_run_s >= thresholds.min_seconds - 1e-6}
     candidates = {k: v for k, v in stats.items() if k not in labels}
     categories = sorted({label_category(k) for k in labels})
 
@@ -94,7 +131,7 @@ def aggregate(
         duration_s=round(duration_s, 2),
         frames_sampled=sampled,
         categories=categories,
-        labels=dict(sorted(labels.items(), key=lambda kv: -kv[1].frames)),
+        labels=dict(sorted(labels.items(), key=lambda kv: -kv[1].longest_run_s)),
         doubtful_frames_s=doubtful,
         vision_checks=checks,
         candidates=candidates,

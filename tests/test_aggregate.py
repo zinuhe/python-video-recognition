@@ -1,4 +1,4 @@
-from video_recognition.aggregate import Thresholds, aggregate
+from video_recognition.aggregate import Thresholds, aggregate, longest_run
 from video_recognition.detect import Detection, FrameResult
 
 
@@ -6,41 +6,86 @@ def frame(t: float, *dets: tuple[str, float]) -> FrameResult:
     return FrameResult(time_s=t, detections=[Detection(label, conf) for label, conf in dets])
 
 
-def test_label_needs_min_frames_of_high_confidence():
-    frames = [
-        frame(0, ("person", 0.9)),
-        frame(1, ("person", 0.85), ("dog", 0.95)),
-        frame(2, ("dog", 0.5)),
-        frame(3),
-    ]
-    r = aggregate("v.mp4", 4.0, frames, Thresholds(high=0.7, min_frames=2))
+def frames_with(label: str, conf: float, seen: range, total: int) -> list[FrameResult]:
+    return [frame(t, (label, conf)) if t in seen else frame(t) for t in range(total)]
 
-    assert r.frames_sampled == 4
-    assert list(r.labels) == ["person"]
-    assert r.labels["person"].frames == 2
-    assert r.labels["person"].first_seen_s == 0
+
+# --- longest_run ---------------------------------------------------------
+
+
+def test_five_sightings_one_second_apart_make_five_seconds():
+    assert longest_run([0, 1, 2, 3, 4], every_s=1, max_gap_s=2) == (5, 0)
+
+
+def test_short_gap_does_not_break_the_run():
+    # unseen at 3 and 4 (2 s gap) → still one run from 0 to 6
+    assert longest_run([0, 1, 2, 5, 6], every_s=1, max_gap_s=2) == (7, 0)
+
+
+def test_long_gap_breaks_the_run():
+    # unseen at 3, 4 and 5 (3 s gap) → two runs of 3 s and 2 s
+    assert longest_run([0, 1, 2, 6, 7], every_s=1, max_gap_s=2) == (3, 0)
+
+
+def test_longest_run_reports_where_it_starts():
+    assert longest_run([0, 10, 11, 12], every_s=1, max_gap_s=0) == (3, 10)
+
+
+def test_no_sightings():
+    assert longest_run([], every_s=1, max_gap_s=2) == (0, None)
+
+
+# --- aggregate -----------------------------------------------------------
+
+
+def test_clear_for_five_seconds_in_a_row_is_white():
+    r = aggregate("v.mp4", 10, frames_with("person", 0.9, range(2, 7), 10))
+    assert r.white
     assert r.categories == ["person"]
-    # dog was sure only once, so it is a candidate, not a label
-    assert r.candidates["dog"].frames == 1
-    assert r.candidates["dog"].max_confidence == 0.95
+    assert r.labels["person"].longest_run_s == 5
+    assert r.labels["person"].longest_run_start_s == 2
+    assert r.labels["person"].first_seen_s == 2
 
 
-def test_mid_confidence_frames_are_doubtful():
-    frames = [frame(0, ("cat", 0.4)), frame(1, ("cat", 0.8)), frame(2, ("person", 0.69))]
-    r = aggregate("v.mp4", 3.0, frames, Thresholds(high=0.7, min_frames=1))
-
-    assert r.doubtful_frames_s == [0, 2]
-    assert r.categories == ["animal"]
-
-
-def test_no_detections_means_no_subject():
-    r = aggregate("v.mp4", 2.0, [frame(0), frame(1)])
+def test_four_seconds_is_not_enough():
+    r = aggregate("v.mp4", 10, frames_with("dog", 0.9, range(2, 6), 10))
+    assert not r.white
     assert r.categories == []
+    assert r.candidates["dog"].longest_run_s == 4
+
+
+def test_five_seconds_split_by_a_long_gap_is_discarded():
+    seen = [0, 1, 2, 6, 7]  # 3 s + 2 s, with a 3 s hole
+    frames = [frame(t, ("cat", 0.9)) if t in seen else frame(t) for t in range(10)]
+    r = aggregate("v.mp4", 10, frames)
+    assert not r.white
+    assert r.candidates["cat"].frames == 5
+
+
+def test_unclear_sightings_never_count():
+    # seen all 10 s, but never with high confidence
+    r = aggregate("v.mp4", 10, frames_with("dog", 0.5, range(10), 10))
+    assert not r.white
+    assert r.candidates["dog"].frames == 0
+    assert r.candidates["dog"].max_confidence == 0.5
+    assert r.doubtful_frames_s == list(range(10))
+
+
+def test_runs_scale_with_the_sampling_interval():
+    # one frame every 2 s: three clear frames cover 6 s
+    frames = [frame(t, ("person", 0.9)) for t in (0, 2, 4)]
+    r = aggregate("v.mp4", 6, frames, every_s=2)
+    assert r.labels["person"].longest_run_s == 6
+
+
+def test_no_detections_means_discarded():
+    r = aggregate("v.mp4", 2.0, [frame(0), frame(1)])
+    assert not r.white
     assert r.labels == {}
     assert r.doubtful_frames_s == []
 
 
 def test_many_boxes_of_one_label_in_a_frame_count_once():
     frames = [frame(0, ("person", 0.9), ("person", 0.8))]
-    r = aggregate("v.mp4", 1.0, frames, Thresholds(min_frames=1))
+    r = aggregate("v.mp4", 1.0, frames, Thresholds(min_seconds=1))
     assert r.labels["person"].frames == 1

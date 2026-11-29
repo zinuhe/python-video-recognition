@@ -33,6 +33,28 @@ def test_video_info(video: Path):
     assert info.duration_s == pytest.approx(5.0)
 
 
+def test_keeps_reading_after_a_bad_packet(video: Path, monkeypatch):
+    """Blink clips have an empty packet every few seconds; grab() fails once
+    and then the stream goes on."""
+    real = cv2.VideoCapture
+
+    class Flaky:
+        def __init__(self, path):
+            self.cap = real(path)
+            self.calls = 0
+
+        def grab(self):
+            self.calls += 1
+            return False if self.calls in (12, 25) else self.cap.grab()
+
+        def __getattr__(self, name):
+            return getattr(self.cap, name)
+
+    monkeypatch.setattr(cv2, "VideoCapture", Flaky)
+    times = [f.time_s for f in sample_frames(video, every_s=1.0)]
+    assert times == [0.0, 1.0, 2.0, 3.0, 4.0]
+
+
 def test_unreadable_file_raises(tmp_path: Path):
     bad = tmp_path / "bad.mp4"
     bad.write_text("not a video")

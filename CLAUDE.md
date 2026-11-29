@@ -21,9 +21,12 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
 - `detect.py` — YOLO in batches; keeps only `person` and the COCO animal
   classes, grouped into the categories "person"/"animal".
 - `aggregate.py` — pure logic, per-frame detections → per-video verdict.
-  Confident frames (>= high) count towards labels; frames with detections
+  Confident frames (>= high) confirm labels; frames with detections
   between low and high are "doubtful". When the vision model checked a
   doubtful frame, its answer replaces YOLO's unsure labels in that frame.
+  The user's rule: a video is "white" only if a subject is confirmed for
+  >= 5 s in a row (gaps up to 2 s tolerated); unclear sightings never count.
+  The JSON report has `white`, `discarded` and `errors` lists.
 - `vision.py` — the cascade's second stage. `apply_vision` sends doubtful
   frames to Ollama (structured JSON output validated with Pydantic) and drops
   each frame's image afterwards, so memory stays flat on long videos. Any
