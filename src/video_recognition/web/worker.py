@@ -1,0 +1,170 @@
+"""Background thread that runs queued jobs one at a time.
+
+One at a time on purpose: YOLO and the vision model share the Mac's GPU and
+memory, and two jobs in parallel would only slow each other down.
+"""
+
+import json
+import logging
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import cv2
+
+from ..aggregate import VideoResult
+from ..frames import frame_at
+from ..pipeline import Settings, find_videos, process_video
+from ..vision import OllamaVision, VisionUnavailable
+from .db import Database
+
+log = logging.getLogger(__name__)
+
+# Builds, for one job's settings, a function that processes one video.
+# Raises VisionUnavailable if the vision model cannot be used at all.
+EngineFactory = Callable[[Settings], Callable[[Path], VideoResult]]
+
+
+class DefaultEngines:
+    """Real engines. The YOLO model is loaded once and reused across jobs."""
+
+    def __init__(self):
+        self._detectors: dict[tuple[str, float], object] = {}
+
+    def __call__(self, settings: Settings) -> Callable[[Path], VideoResult]:
+        from ..detect import Detector  # imports torch: only when a job runs
+
+        key = (settings.model, settings.low)
+        if key not in self._detectors:
+            self._detectors[key] = Detector(model=settings.model, min_conf=settings.low)
+        detector = self._detectors[key]
+
+        vision = None
+        if settings.vision:
+            vision = OllamaVision(model=settings.vision_model, timeout_s=settings.vision_timeout_s)
+            vision.check_available()
+        return lambda path: process_video(path, detector, vision, settings)
+
+
+def player_start(result: VideoResult) -> float:
+    """Where the interesting part starts: the run that made the video white,
+    otherwise the first thing that was seen at all."""
+    for category in result.categories:
+        start = result.category_runs[category].longest_run_start_s
+        if start is not None:
+            return start
+    seen = [s.first_seen_s for s in result.candidates.values() if s.first_seen_s is not None]
+    seen += result.doubtful_frames_s[:1]
+    return min(seen, default=0.0)
+
+
+def summary(result: VideoResult) -> str:
+    if result.white:
+        runs = ", ".join(
+            f"{'persona' if c == 'person' else 'animal'} {result.category_runs[c].longest_run_s:.0f} s"
+            for c in result.categories
+        )
+        return f"{runs} · {', '.join(result.labels)}"
+    if result.category_runs:
+        best = max(result.category_runs.values(), key=lambda r: r.longest_run_s)
+        return f"visto {best.longest_run_s:.0f} s como máximo · {', '.join(result.candidates)}"
+    if result.candidates:
+        return f"solo dudoso · {', '.join(result.candidates)}"
+    return "nada"
+
+
+def save_thumbnail(video: Path, time_s: float, out: Path, width: int = 480) -> bool:
+    image = frame_at(video, time_s)
+    if image is None:
+        return False
+    h, w = image.shape[:2]
+    image = cv2.resize(image, (width, round(h * width / w)), interpolation=cv2.INTER_AREA)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    return cv2.imwrite(str(out), image, [cv2.IMWRITE_JPEG_QUALITY, 80])
+
+
+class Worker:
+    def __init__(self, db: Database, thumbs_dir: Path, engines: EngineFactory | None = None):
+        self.db = db
+        self.thumbs_dir = thumbs_dir
+        self.engines = engines or DefaultEngines()
+        self._wake = threading.Event()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        self.db.mark_interrupted_jobs()
+        self._thread = threading.Thread(target=self._loop, name="video-worker", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._wake.set()
+
+    def notify(self) -> None:
+        """A job was queued."""
+        self._wake.set()
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            if not self.run_next():
+                self._wake.wait(timeout=5)
+                self._wake.clear()
+
+    def run_next(self) -> bool:
+        """Run the oldest queued job; False if there was none."""
+        job = self.db.next_queued_job()
+        if job is None:
+            return False
+        try:
+            self.run_job(job["id"])
+        except Exception as e:  # never let one job kill the worker thread
+            log.exception("job %s failed", job["id"])
+            self.db.update_job(job["id"], status="failed", message=f"{type(e).__name__}: {e}", current=None)
+        return True
+
+    def run_job(self, job_id: int) -> None:
+        job = self.db.job(job_id)
+        settings = Settings(**json.loads(job["settings"]))
+        videos = find_videos(Path(job["folder"]))
+        self.db.update_job(job_id, status="running", total=len(videos), done=0)
+
+        try:
+            process = self.engines(settings)
+        except VisionUnavailable as e:
+            self.db.update_job(job_id, status="failed", message=str(e))
+            return
+
+        for i, path in enumerate(videos):
+            if self._stop.is_set() or self.db.cancel_requested(job_id):
+                self.db.update_job(job_id, status="stopped", message="detenido por el usuario", current=None)
+                return
+            self.db.update_job(job_id, current=path.name)
+            start = time.perf_counter()
+            try:
+                result = process(path)
+            except VisionUnavailable as e:
+                self.db.update_job(job_id, status="stopped", message=f"{e} (en {path.name})", current=None)
+                return
+            except ValueError as e:
+                self.db.add_video(job_id, path, error=str(e))
+            else:
+                self._store(job_id, path, result, time.perf_counter() - start)
+            self.db.update_job(job_id, done=i + 1)
+
+        self.db.update_job(job_id, status="done", current=None)
+
+    def _store(self, job_id: int, path: Path, result: VideoResult, seconds: float) -> None:
+        start_s = player_start(result)
+        video_id = self.db.add_video(
+            job_id,
+            path,
+            white=int(result.white),
+            categories=json.dumps(result.categories),
+            summary=summary(result),
+            start_s=start_s,
+            result=json.dumps(result.to_dict(), ensure_ascii=False),
+            seconds=round(seconds, 1),
+        )
+        save_thumbnail(path, start_s + 0.5, self.thumbs_dir / f"{video_id}.jpg")

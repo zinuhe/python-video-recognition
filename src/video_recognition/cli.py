@@ -6,20 +6,15 @@ import sys
 import time
 from pathlib import Path
 
-from .aggregate import Thresholds, aggregate
-from .frames import sample_frames, video_info
-from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, OllamaVision, VisionUnavailable, apply_vision
-
-VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".3gp"}
+from .pipeline import Settings, find_videos, process_video
+from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, OllamaVision, VisionUnavailable
 
 
-def find_videos(paths: list[Path]) -> list[Path]:
+def collect_videos(paths: list[Path]) -> list[Path]:
     videos: list[Path] = []
     for p in paths:
         if p.is_dir():
-            videos += sorted(
-                f for f in p.rglob("*") if f.suffix.lower() in VIDEO_EXTENSIONS and not f.name.startswith(".")
-            )
+            videos += find_videos(p)
         elif p.is_file():
             videos.append(p)
         else:
@@ -56,7 +51,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    videos = find_videos(args.paths)
+    videos = collect_videos(args.paths)
     if not videos:
         print("no videos found", file=sys.stderr)
         return 1
@@ -73,18 +68,20 @@ def main(argv: list[str] | None = None) -> int:
     from .detect import Detector  # imports torch, so only once we have work
 
     detector = Detector(model=args.model, device=args.device, min_conf=args.low)
-    thresholds = Thresholds(high=args.high, min_seconds=args.min_seconds, max_gap_s=args.max_gap)
+    settings = Settings(
+        every_s=args.every,
+        model=args.model,
+        low=args.low,
+        high=args.high,
+        min_seconds=args.min_seconds,
+        max_gap_s=args.max_gap,
+        vision=args.vision,
+        vision_model=args.vision_model,
+        vision_empty=args.vision_empty,
+        vision_timeout_s=args.vision_timeout,
+    )
     report: dict = {
-        "settings": {
-            "every_s": args.every,
-            "model": args.model,
-            "low": args.low,
-            "high": args.high,
-            "min_seconds": args.min_seconds,
-            "max_gap_s": args.max_gap,
-            "vision_model": args.vision_model if vision else None,
-            "vision_empty": args.vision_empty if vision else None,
-        },
+        "settings": settings.to_dict(),
         # False until every video was processed; `stopped` says why it ended early.
         "complete": False,
         "stopped": None,
@@ -96,10 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     for i, path in enumerate(videos, 1):
         start = time.perf_counter()
         try:
-            info = video_info(path)
-            frames = detector.detect(sample_frames(path, args.every))
-            frames = apply_vision(frames, vision, args.high, include_empty=args.vision_empty)
-            result = aggregate(str(path), info.duration_s, frames, thresholds, every_s=args.every)
+            result = process_video(path, detector, vision, settings)
         except VisionUnavailable as e:
             # Ollama is down or stuck: keep what we have instead of tagging the
             # rest of the videos without their second opinion.

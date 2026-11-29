@@ -37,6 +37,21 @@ def video_info(path: Path) -> VideoInfo:
         cap.release()
 
 
+def frame_at(path: Path, time_s: float) -> np.ndarray | None:
+    """One frame near `time_s` (seeking is approximate, fine for a thumbnail)."""
+    cap = cv2.VideoCapture(str(path))
+    try:
+        if time_s > 0:
+            cap.set(cv2.CAP_PROP_POS_MSEC, time_s * 1000)
+        for _ in range(MAX_BAD_READS):
+            ok, image = cap.read()
+            if ok:
+                return image
+        return None
+    finally:
+        cap.release()
+
+
 # Consecutive failed reads before we decide the video has ended. Some
 # cameras (Blink) write an empty packet every few seconds; one failed grab
 # in the middle of the file is not the end.

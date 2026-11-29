@@ -10,6 +10,7 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
 - `uv run video-recognition <videos or folders> [-o out.json]` — classify
 - `uv run video-recognition ... --vision` — cascade; needs Ollama running and
   `ollama pull qwen3-vl:8b`
+- `uv run video-recognition-web` — web UI on http://127.0.0.1:8150
 - `uv run pytest` — tests (no YOLO or Ollama needed: synthetic videos and a
   fake vision model)
 
@@ -42,4 +43,23 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   atomically after every video; on VisionUnavailable it stops, keeps what it
   has (`complete: false`, `stopped`) and exits 2.
 
-Weights (`*.pt`), `videos/`, `results/` and JSON outputs are git-ignored.
+- `pipeline.py` — `Settings` and `process_video`, shared by the CLI and the web.
+
+### Web (`src/video_recognition/web/`)
+
+FastAPI + Jinja, server-rendered, no JS build step. Local only (127.0.0.1).
+
+- `app.py` — `create_app(data_dir, engines, start_worker)` is a factory so
+  tests get their own database and a fake engine; never import a global app.
+  Video files are served only by id (paths the worker stored), with range
+  requests so the player can seek.
+- `worker.py` — one background thread runs queued jobs one at a time (YOLO
+  and the vision model share the GPU). `EngineFactory` builds the per-job
+  video processor; tests replace it so they need no YOLO or Ollama. Jobs left
+  `running` by a previous process are marked `stopped` on startup.
+- `db.py` — plain sqlite3, one connection per call (WAL). Tables `jobs`
+  and `videos`; `videos.review` holds the user's ✓/✗.
+- Runtime data (`app.db`, `thumbs/`) lives in `VIDEO_RECOGNITION_DATA_DIR`
+  (default `./data`, git-ignored).
+
+Weights (`*.pt`), `videos/`, `results/`, `data/` and JSON outputs are git-ignored.

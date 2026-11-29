@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}{{ video.name }}{% endblock %}
+{% block content %}
+{% set tab = 'white' if video.white else ('errors' if video.error else 'discarded') %}
+<nav class="crumbs">
+  <a href="/jobs/{{ job.id }}?tab={{ tab }}">← Análisis #{{ job.id }}</a>
+  <span class="pager">
+    {% if prev_id %}<a href="/videos/{{ prev_id }}" id="prev">← anterior</a>{% endif %}
+    {% if next_id %}<a href="/videos/{{ next_id }}" id="next">siguiente →</a>{% endif %}
+  </span>
+</nav>
+
+<section class="card video-head">
+  <div>
+    <h1>{{ video.name }}</h1>
+    <p class="muted small">{{ video.path }}</p>
+    <p>
+      {% if video.error %}<span class="status failed">error</span> {{ video.error }}
+      {% elif video.white %}<span class="status done">white</span> {{ video.summary }}
+      {% else %}<span class="status stopped">descartado</span> {{ video.summary }}{% endif %}
+    </p>
+  </div>
+  {% set v = video %}{% set next_url = '/videos/' ~ video.id %}
+  {% include "_review.html" %}
+</section>
+
+<video id="player" controls preload="metadata" src="/videos/{{ video.id }}/file#t={{ video.start_s }}"></video>
+<p class="muted small">Atajos: ← → anterior/siguiente · 1 correcto · 2 incorrecto · espacio reproducir</p>
+
+{% if result %}
+<section class="details">
+  <div class="card">
+    <h2>Rachas por categoría</h2>
+    {% if not result.category_runs %}<p class="muted">Nada confirmado.</p>{% endif %}
+    {% for cat, run in result.category_runs.items() %}
+      <p>{{ 'Persona' if cat == 'person' else 'Animal' }}:
+        <b>{{ '%.1f' | format(run.longest_run_s) }} s</b> seguidos desde
+        <a href="#" data-seek="{{ run.longest_run_start_s }}">{{ '%.0f' | format(run.longest_run_start_s) }} s</a>
+        ({{ run.frames }} fotogramas confirmados)</p>
+      <div class="timeline">
+        <span style="left: {{ 100 * run.longest_run_start_s / (result.duration_s or 1) }}%;
+                     width: {{ [100 * run.longest_run_s / (result.duration_s or 1), 100] | min }}%"></span>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h2>Especies</h2>
+    <table class="labels">
+      <tr><th></th><th>Fotogramas</th><th>Por visión</th><th>Conf. YOLO máx.</th><th>Visto desde</th></tr>
+      {% for name, s in result.labels.items() %}
+      <tr><td><b>{{ name }}</b></td><td>{{ s.frames }}</td><td>{{ s.vision_frames }}</td>
+          <td>{{ '%.2f' | format(s.max_confidence) }}</td>
+          <td>{% if s.first_seen_s is not none %}<a href="#" data-seek="{{ s.first_seen_s }}">{{ '%.0f' | format(s.first_seen_s) }} s</a>{% endif %}</td></tr>
+      {% endfor %}
+      {% for name, s in result.candidates.items() %}
+      <tr class="muted"><td>{{ name }} <small>(no cuenta)</small></td><td>{{ s.frames }}</td><td>{{ s.vision_frames }}</td>
+          <td>{{ '%.2f' | format(s.max_confidence) }}</td>
+          <td>{% if s.first_seen_s is not none %}<a href="#" data-seek="{{ s.first_seen_s }}">{{ '%.0f' | format(s.first_seen_s) }} s</a>{% endif %}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  {% if result.vision_checks %}
+  <div class="card">
+    <h2>Modelo de visión ({{ result.vision_checks | length }} fotogramas dudosos)</h2>
+    <ul class="checks">
+      {% for c in result.vision_checks %}
+      <li><a href="#" data-seek="{{ c.time_s }}">{{ '%.0f' | format(c.time_s) }} s</a>
+        {% if c.people %}{{ c.people }} persona{{ 's' if c.people > 1 }}{% endif %}
+        {{ c.animals | join(', ') }}
+        {% if not c.people and not c.animals %}<span class="muted">nada</span>{% endif %}
+        <span class="muted small">{{ c.seconds }} s</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const player = document.getElementById("player");
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-seek]");
+  if (!a) return;
+  e.preventDefault();
+  player.currentTime = Number(a.dataset.seek);
+  player.play();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, textarea") || e.metaKey || e.ctrlKey) return;
+  const click = (sel) => { const el = document.querySelector(sel); if (el) el.click(); };
+  if (e.key === "ArrowLeft") click("#prev");
+  else if (e.key === "ArrowRight") click("#next");
+  else if (e.key === "1") click(".review .ok:not(.on)");
+  else if (e.key === "2") click(".review .wrong:not(.on)");
+  else if (e.key === " ") { e.preventDefault(); player.paused ? player.play() : player.pause(); }
+});
+</script>
+{% endblock %}

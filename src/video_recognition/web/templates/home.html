@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Análisis{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Nuevo análisis</h1>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form method="post" action="/jobs" class="launch">
+    <label class="wide">Carpeta de videos
+      <input name="folder" required value="{{ folder }}" placeholder="/Users/…/BackupBlinkOutside/24-06/24-06-17" autofocus>
+      <small>Se busca también en subcarpetas. Los videos se leen en su sitio, no se copian.</small>
+    </label>
+    <label class="check"><input type="checkbox" name="vision" value="true" checked>
+      Revisar los fotogramas dudosos con el modelo de visión ({{ defaults.vision_model }})</label>
+    <label class="check"><input type="checkbox" name="vision_empty" value="true">
+      Revisar también los fotogramas donde YOLO no vio nada <small>(mucho más lento)</small></label>
+    <label>Segundos seguidos para white
+      <input type="number" name="min_seconds" value="{{ defaults.min_seconds }}" min="1" step="0.5"></label>
+    <label>Un fotograma cada (s)
+      <input type="number" name="every_s" value="{{ defaults.every_s }}" min="0.25" step="0.25"></label>
+    <button type="submit">Analizar</button>
+  </form>
+</section>
+
+<section>
+  <h2>Análisis anteriores</h2>
+  {% if not jobs %}<p class="muted">Todavía no hay ninguno.</p>{% endif %}
+  <table class="jobs">
+    {% for j in jobs %}
+    <tr>
+      <td><a href="/jobs/{{ j.id }}">#{{ j.id }}</a></td>
+      <td class="folder" title="{{ j.folder }}"><a href="/jobs/{{ j.id }}">{{ j.folder.split('/')[-2:] | join('/') }}</a></td>
+      <td><span class="status {{ j.status }}">{{ j.status }}</span></td>
+      <td>{{ j.done }}/{{ j.total }} videos</td>
+      <td>{{ j.white_count }} white</td>
+      <td class="muted">{{ j.created_at.replace('T', ' ')[:16] }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

@@ -6,7 +6,30 @@ Flujo: extraer un fotograma cada N segundos (OpenCV) → YOLO11 en cada
 fotograma → (opcional) los fotogramas dudosos van a un modelo de visión en
 Ollama → agregar por video → JSON con las etiquetas.
 
-## Uso
+## Página web
+
+```bash
+uv run video-recognition-web
+```
+
+Abre http://127.0.0.1:8150. Desde ahí:
+
+- **Lanzar** un análisis: pegas la ruta de una carpeta (se buscan también
+  subcarpetas) y eliges si usar el modelo de visión. Los análisis se ejecutan
+  de uno en uno en segundo plano, y la página muestra el progreso en vivo.
+- **Revisar** los resultados en pestañas *White* / *Descartados* / *Errores*,
+  con una miniatura del momento detectado.
+- **Ver** cada video con el reproductor ya situado en la racha que lo hizo
+  white, el detalle por especie y lo que respondió el modelo de visión.
+  Atajos: ← → anterior/siguiente, 1 correcto, 2 incorrecto.
+- **Marcar** cada resultado como correcto ✓ o incorrecto ✗ y exportar las
+  revisiones a CSV (`/export/reviews.csv`) para calibrar los umbrales.
+
+Solo escucha en `127.0.0.1`. Los videos se leen en su sitio, no se copian.
+La base SQLite y las miniaturas se guardan en `data/` (otra carpeta con
+`VIDEO_RECOGNITION_DATA_DIR`). Para Ollama, levántalo antes con `ollama-up`.
+
+## Uso desde la terminal
 
 ```bash
 uv sync
