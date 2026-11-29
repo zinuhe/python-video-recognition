@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import review_buttons, status_badge %}
+{% from "macros.html" import review_buttons, review_note, status_badge %}
 {% block title %}Análisis #{{ job.id }}{% endblock %}
 {% block scripts %}<script src="{{ static_url('js/job.js') }}" defer></script>{% endblock %}
 {% block content %}
@@ -23,7 +23,7 @@
     White = persona o animal visto claramente {{ job.settings.min_seconds }} s seguidos ·
     1 fotograma cada {{ job.settings.every_s }} s ·
     {% if job.settings.vision %}dudosos revisados con {{ job.settings.vision_model }}{% else %}solo YOLO{% endif %}
-    {% if reviewed %}· revisados {{ reviewed }}, incorrectos {{ wrong }}{% endif %}
+    {% if reviewed %}· revisados a mano {{ reviewed }}, corregidos {{ corrected }}{% endif %}
   </p>
 </section>
 
@@ -53,6 +53,7 @@
       <div class="meta">
         <a href="/videos/{{ video.id }}" class="name">{{ video.name }}</a>
         <p class="summary">{{ video.summary }}</p>
+        {{ review_note(video) }}
       </div>
       {{ review_buttons(video, next_url) }}
     </li>

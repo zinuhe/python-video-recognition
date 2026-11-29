@@ -77,6 +77,11 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   and the vision model share the GPU). `EngineFactory` builds the per-job
   video processor; tests replace it so they need no YOLO or Ollama. Jobs left
   `running` by a previous process are marked `stopped` on startup.
+- Reviews are the user's own verdict (`Review.WHITE` / `Review.DISCARDED`,
+  buttons "✓ Sí hay" / "✗ No hay"), not "right/wrong": `Video.verdict` is the
+  review if set, else the automatic `white`, and decides the tab, the white
+  count and the API filter. `Video.corrected` marks overrides; the CSV export
+  compares automatic vs human. `db.py` migrates old 'ok'/'wrong' values.
 - `db.py` — plain sqlite3, one connection per call (WAL), returns the
   dataclasses. `update_job`/`add_video` only accept whitelisted columns.
   Video files are served only by id (paths the worker stored), with range

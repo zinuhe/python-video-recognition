@@ -32,14 +32,18 @@ def cancel_job(job: Job, db: Database) -> None:
 def reviews_csv(db: Database) -> str:
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["video", "verdict", "categories", "review", "reviewed_at", "job_folder", "settings"])
+    writer.writerow(
+        ["video", "automatic", "human", "agrees", "categories", "reviewed_at", "job_folder", "settings"]
+    )
     for video, folder, settings in db.reviewed():
+        automatic = "white" if video.white else "discarded"
         writer.writerow(
             [
                 video.path,
-                "white" if video.white else "discarded",
-                " ".join(video.categories),
+                automatic,
                 video.review,
+                video.review == automatic,
+                " ".join(video.categories),
                 video.reviewed_at,
                 folder,
                 json.dumps(settings),

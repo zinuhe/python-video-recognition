@@ -37,7 +37,8 @@ def cancel(job: JobDep, db: DbDep) -> JobOut:
 def list_videos(job: JobDep, db: DbDep, white: bool | None = None) -> list[VideoOut]:
     videos = db.videos(job.id)
     if white is not None:
-        videos = [v for v in videos if v.white == white and not v.error]
+        wanted = "white" if white else "discarded"
+        videos = [v for v in videos if v.tab == wanted]  # final verdict: the user's review wins
     return [VideoOut.model_validate(v) for v in videos]
 
 

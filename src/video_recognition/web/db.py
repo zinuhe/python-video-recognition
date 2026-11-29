@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS videos (
     result      TEXT,                       -- JSON of aggregate.VideoResult
     error       TEXT,                       -- set instead of result when unreadable
     seconds     REAL,                       -- processing time
-    review      TEXT,                       -- NULL, 'ok' or 'wrong'
+    review      TEXT,                       -- user's verdict: NULL, 'white' or 'discarded'
     reviewed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS videos_job ON videos(job_id);
@@ -53,8 +53,19 @@ JOB_FIELDS = {"status", "total", "done", "current", "message", "cancel", "finish
 VIDEO_FIELDS = {"white", "categories", "summary", "start_s", "result", "error", "seconds"}
 FINISHED = {JobStatus.DONE, JobStatus.STOPPED, JobStatus.FAILED}
 SELECT_JOBS = """
-    SELECT j.*, (SELECT COUNT(*) FROM videos v WHERE v.job_id = j.id AND v.white = 1) AS white_count
+    SELECT j.*,
+           (SELECT COUNT(*) FROM videos v WHERE v.job_id = j.id AND v.error IS NULL
+              AND COALESCE(v.review = 'white', v.white = 1)) AS white_count
     FROM jobs j
+"""
+# Reviews used to mean "the automatic verdict is right/wrong"; they now hold
+# the verdict itself.
+MIGRATE_REVIEWS = """
+UPDATE videos SET review = CASE
+    WHEN (review = 'ok') = (white = 1) THEN 'white'
+    ELSE 'discarded'
+END
+WHERE review IN ('ok', 'wrong')
 """
 
 
@@ -74,6 +85,7 @@ class Database:
         with self._connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
+            db.execute(MIGRATE_REVIEWS)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:

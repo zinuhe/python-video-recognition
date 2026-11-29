@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import review_buttons %}
+{% from "macros.html" import review_buttons, review_note %}
 {% block title %}{{ video.name }}{% endblock %}
 {% block scripts %}<script src="{{ static_url('js/video.js') }}" defer></script>{% endblock %}
 {% block content %}
@@ -17,17 +17,18 @@
     <p class="muted small folder">{{ video.path }}</p>
     <p>
       {% if video.error %}<span class="status failed">error</span> {{ video.error }}
-      {% elif video.white %}<span class="status done">white</span> {{ video.summary }}
+      {% elif video.verdict == "white" %}<span class="status done">white</span> {{ video.summary }}
       {% else %}<span class="status stopped">descartado</span> {{ video.summary }}{% endif %}
     </p>
+    <p>{{ review_note(video) }}</p>
   </div>
   {{ review_buttons(video, "/videos/%d" | format(video.id)) }}
 </section>
 
 {% if not video.error %}
 <video id="player" controls preload="metadata" src="/videos/{{ video.id }}/file#t={{ video.start_s }}"></video>
-<p class="muted small">Atajos: <kbd>←</kbd> <kbd>→</kbd> anterior/siguiente · <kbd>1</kbd> correcto ·
-  <kbd>2</kbd> incorrecto · <kbd>espacio</kbd> reproducir</p>
+<p class="muted small">Atajos: <kbd>←</kbd> <kbd>→</kbd> anterior/siguiente · <kbd>1</kbd> sí hay ·
+  <kbd>2</kbd> no hay · <kbd>espacio</kbd> reproducir</p>
 {% endif %}
 
 {% set result = video.result %}

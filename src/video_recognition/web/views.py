@@ -71,7 +71,7 @@ async def create_job(request: Request, db: DbDep, worker: WorkerDep) -> Response
 def job_page(request: Request, job: JobDep, db: DbDep, tab: Tab = "white") -> HTMLResponse:
     videos = db.videos(job.id)
     groups = {name: [v for v in videos if v.tab == name] for name in ("white", "discarded", "errors")}
-    reviews = [v.review for v in videos if v.review]
+    reviewed = [v for v in videos if v.review]
     return templates.TemplateResponse(
         request,
         "job.html",
@@ -79,8 +79,8 @@ def job_page(request: Request, job: JobDep, db: DbDep, tab: Tab = "white") -> HT
             "job": job,
             "tab": tab,
             "groups": groups,
-            "reviewed": len(reviews),
-            "wrong": reviews.count(Review.WRONG),
+            "reviewed": len(reviewed),
+            "corrected": sum(v.corrected for v in reviewed),
         },
     )
 

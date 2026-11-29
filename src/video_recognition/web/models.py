@@ -25,8 +25,10 @@ class JobStatus(StrEnum):
 
 
 class Review(StrEnum):
-    OK = "ok"
-    WRONG = "wrong"
+    """The user's own verdict on a video; it overrides the automatic one."""
+
+    WHITE = "white"  # there is a person or an animal
+    DISCARDED = "discarded"  # there is not
 
 
 # --- stored rows ----------------------------------------------------------
@@ -62,7 +64,7 @@ class Video:
     job_id: int
     path: str
     name: str
-    white: bool
+    white: bool  # the automatic verdict
     categories: list[str]
     summary: str
     start_s: float
@@ -82,10 +84,20 @@ class Video:
         return cls(**data)
 
     @property
+    def verdict(self) -> Review:
+        """Final verdict: the user's review if there is one, else the automatic one."""
+        if self.review:
+            return self.review
+        return Review.WHITE if self.white else Review.DISCARDED
+
+    @property
+    def corrected(self) -> bool:
+        """The user overrode the automatic verdict."""
+        return self.review is not None and self.review != (Review.WHITE if self.white else Review.DISCARDED)
+
+    @property
     def tab(self) -> str:
-        if self.error:
-            return "errors"
-        return "white" if self.white else "discarded"
+        return "errors" if self.error else self.verdict.value
 
 
 # --- API schemas ----------------------------------------------------------
@@ -138,13 +150,15 @@ class VideoOut(BaseModel):
     job_id: int
     name: str
     path: str
-    white: bool
+    white: bool  # the automatic verdict
+    review: Review | None  # the user's verdict, if any
+    verdict: Review  # the final one: review if set, else automatic
+    corrected: bool  # the user overrode the automatic verdict
     categories: list[str]
     summary: str
     start_s: float
     error: str | None
     seconds: float | None
-    review: Review | None
     reviewed_at: str | None
 
 
@@ -153,7 +167,7 @@ class VideoDetailOut(VideoOut):
 
 
 class ReviewIn(BaseModel):
-    review: Review | None  # null clears it
+    review: Review | None  # null clears it and the automatic verdict applies again
 
 
 class FolderEntry(BaseModel):

@@ -104,20 +104,62 @@ def test_video_page_thumbnail_and_file(client, folder):
 def test_review_from_the_page_and_export(client, folder):
     launch(client, folder)
     run_jobs(client)
-    video_id = client.app.state.db.videos(1)[0].id
+    video_id = client.app.state.db.videos(1)[0].id  # a_dog: automatically white
 
     r = client.post(
-        f"/videos/{video_id}/review", data={"value": "wrong", "next": "/jobs/1"}, follow_redirects=False
+        f"/videos/{video_id}/review", data={"value": "discarded", "next": "/jobs/1"}, follow_redirects=False
     )
     assert r.headers["location"] == "/jobs/1"
-    assert client.app.state.db.video(video_id).review == "wrong"
+    video = client.app.state.db.video(video_id)
+    assert (video.review, video.verdict, video.corrected) == ("discarded", "discarded", True)
     assert 'aria-pressed="true"' in client.get(f"/videos/{video_id}").text
     csv = client.get("/export/reviews.csv").text
-    assert "a_dog.mp4" in csv
-    assert "wrong" in csv
+    assert "a_dog.mp4,white,discarded,False" in csv
 
     client.post(f"/videos/{video_id}/review", data={"value": "clear"})
     assert client.app.state.db.video(video_id).review is None
+
+
+def test_the_users_verdict_moves_the_video_between_lists(client, folder):
+    launch(client, folder)
+    run_jobs(client)
+    empty = next(v for v in client.app.state.db.videos(1) if v.name == "b_empty.mp4")
+
+    client.post(f"/videos/{empty.id}/review", data={"value": "white"})  # "there is a dog after all"
+    assert "b_empty.mp4" in client.get("/jobs/1?tab=white").text
+    assert "b_empty.mp4" not in client.get("/jobs/1?tab=discarded").text
+    assert "corregido a mano" in client.get("/jobs/1?tab=white").text
+    assert client.get("/api/jobs/1").json()["white_count"] == 2
+    assert [v["name"] for v in client.get("/api/jobs/1/videos", params={"white": True}).json()] == [
+        "a_dog.mp4",
+        "b_empty.mp4",
+    ]
+
+
+def test_confirming_the_automatic_verdict_is_not_a_correction(client, folder):
+    launch(client, folder)
+    run_jobs(client)
+    client.post("/videos/1/review", data={"value": "white"})  # a_dog was white already
+    video = client.app.state.db.video(1)
+    assert video.review == "white"
+    assert not video.corrected
+    assert "confirmado a mano" in client.get("/jobs/1?tab=white").text
+
+
+def test_old_right_wrong_reviews_are_migrated(tmp_path, folder):
+    from video_recognition.web.db import Database
+
+    with make_client(tmp_path) as c:
+        launch(c, folder)
+        run_jobs(c)
+    db_path = tmp_path / "data" / "app.db"
+    import sqlite3
+
+    with sqlite3.connect(db_path) as raw:  # reviews as the first version stored them
+        raw.execute("UPDATE videos SET review = 'ok' WHERE name = 'a_dog.mp4'")  # white, confirmed
+        raw.execute("UPDATE videos SET review = 'wrong' WHERE name = 'b_empty.mp4'")  # discarded, wrong
+    reviews = {v.name: v.review for v in Database(db_path).videos(1)}
+    assert reviews == {"a_dog.mp4": "white", "b_empty.mp4": "white", "c_broken.mp4": None}
 
 
 def test_review_rejects_unknown_values(client, folder):
@@ -130,7 +172,7 @@ def test_review_never_redirects_off_site(client, folder):
     launch(client, folder)
     run_jobs(client)
     r = client.post(
-        "/videos/1/review", data={"value": "ok", "next": "//evil.example"}, follow_redirects=False
+        "/videos/1/review", data={"value": "white", "next": "//evil.example"}, follow_redirects=False
     )
     assert r.headers["location"] == "/jobs/1"
 
@@ -222,8 +264,14 @@ def test_api_validation_errors(client, tmp_path):
 def test_api_review(client, folder):
     launch(client, folder)
     run_jobs(client)
-    assert client.put("/api/videos/1/review", json={"review": "ok"}).json()["review"] == "ok"
-    assert client.put("/api/videos/1/review", json={"review": None}).json()["review"] is None
+    reviewed = client.put("/api/videos/1/review", json={"review": "discarded"}).json()
+    assert (reviewed["review"], reviewed["verdict"], reviewed["corrected"]) == (
+        "discarded",
+        "discarded",
+        True,
+    )
+    cleared = client.put("/api/videos/1/review", json={"review": None}).json()
+    assert (cleared["review"], cleared["verdict"]) == (None, "white")
     assert client.put("/api/videos/1/review", json={"review": "maybe"}).status_code == 422
 
 
