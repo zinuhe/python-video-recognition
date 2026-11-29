@@ -171,6 +171,33 @@ table.jobs td.folder { width: 100%; }
 .review .white[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
 .review .discarded[aria-pressed="true"] { background: var(--bad); border-color: var(--bad); color: #fff; }
 
+/* moving discarded videos to the Trash */
+.flash {
+  background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--ok);
+  border-radius: 8px; padding: .6rem .9rem;
+}
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem;
+  margin-bottom: 1rem;
+}
+.toolbar .check { display: flex; align-items: center; gap: .45rem; }
+button.danger { background: var(--bad); color: #fff; }
+button.danger:disabled { opacity: .45; cursor: not-allowed; }
+.tile { position: relative; }
+.tile.picked { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
+.tile .pick {
+  position: absolute; top: .45rem; left: .45rem; z-index: 1; display: grid; place-items: center;
+  width: 1.9rem; height: 1.9rem; border-radius: 6px; background: rgba(0, 0, 0, .55); cursor: pointer;
+}
+.tile .pick input { width: 1.1rem; height: 1.1rem; margin: 0; cursor: pointer; accent-color: var(--bad); }
+.actions { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+.tile .actions { padding-right: .7rem; }
+.trash button.icon {
+  background: transparent; color: var(--bad); border: 1px solid var(--line); padding: .2rem .55rem; font-size: .9rem;
+}
+.trash button.icon:hover { border-color: var(--bad); }
+.video-head .actions { flex-direction: column; align-items: flex-end; }
+
 /* video page */
 .crumbs { display: flex; justify-content: space-between; margin-bottom: .8rem; }
 .pager a { margin-left: 1rem; }

@@ -3,10 +3,15 @@
 import csv
 import io
 import json
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from send2trash import send2trash
 
 from ..pipeline import Settings
 from .db import Database
-from .models import Job, JobCreate, JobStatus
+from .models import Job, JobCreate, JobStatus, Video
 from .worker import Worker
 
 
@@ -50,3 +55,39 @@ def reviews_csv(db: Database) -> str:
             ]
         )
     return out.getvalue()
+
+
+# --- moving discarded videos to the Trash ---------------------------------
+
+TrashFunction = Callable[[Path], None]
+
+
+@dataclass
+class TrashResult:
+    moved: list[int] = field(default_factory=list)
+    skipped: dict[int, str] = field(default_factory=dict)
+
+
+def move_to_trash(path: Path) -> None:
+    """The system Trash (Finder's on macOS), so the file can still be put back."""
+    send2trash(path)
+
+
+def trash_videos(videos: Iterable[Video], db: Database, trash: TrashFunction = move_to_trash) -> TrashResult:
+    """Move discarded videos to the Trash; anything else is refused."""
+    result = TrashResult()
+    for video in videos:
+        if not video.can_trash:
+            result.skipped[video.id] = "solo se pueden borrar videos descartados"
+            continue
+        path = Path(video.path)
+        if path.exists():
+            try:
+                trash(path)
+            except OSError as e:
+                result.skipped[video.id] = f"no se pudo mover a la papelera: {e}"
+                continue
+        # A file already gone from disk counts as deleted too.
+        db.mark_deleted(video.id)
+        result.moved.append(video.id)
+    return result

@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS videos (
     error       TEXT,                       -- set instead of result when unreadable
     seconds     REAL,                       -- processing time
     review      TEXT,                       -- user's verdict: NULL, 'white' or 'discarded'
-    reviewed_at TEXT
+    reviewed_at TEXT,
+    deleted_at  TEXT                        -- moved to the Trash by the user
 );
 CREATE INDEX IF NOT EXISTS videos_job ON videos(job_id);
 """
@@ -85,6 +86,9 @@ class Database:
         with self._connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(videos)")}
+            if "deleted_at" not in columns:  # databases from before trashing existed
+                db.execute("ALTER TABLE videos ADD COLUMN deleted_at TEXT")
             db.execute(MIGRATE_REVIEWS)
 
     @contextmanager
@@ -161,6 +165,10 @@ class Database:
         with self._connect() as db:
             rows = db.execute("SELECT * FROM videos WHERE job_id = ? ORDER BY name", (job_id,)).fetchall()
         return [Video.from_row(r) for r in rows]
+
+    def mark_deleted(self, video_id: int) -> None:
+        with self._connect() as db:
+            db.execute("UPDATE videos SET deleted_at = ? WHERE id = ?", (now(), video_id))
 
     def set_review(self, video_id: int, review: Review | None) -> None:
         with self._connect() as db:

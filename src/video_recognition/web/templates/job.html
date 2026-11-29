@@ -1,7 +1,10 @@
 {% extends "base.html" %}
-{% from "macros.html" import review_buttons, review_note, status_badge %}
+{% from "macros.html" import review_buttons, review_note, status_badge, trash_button %}
 {% block title %}Análisis #{{ job.id }}{% endblock %}
-{% block scripts %}<script src="{{ static_url('js/job.js') }}" defer></script>{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('js/job.js') }}" defer></script>
+<script src="{{ static_url('js/trash.js') }}" defer></script>
+{% endblock %}
 {% block content %}
 <section class="card job-head">
   <h1>Análisis #{{ job.id }}</h1>
@@ -36,6 +39,15 @@
 </nav>
 
 {% set next_url = "/jobs/%d?tab=%s" | format(job.id, tab) %}
+{% set trashing = tab == "discarded" %}
+{% if trashed is not none %}
+<p class="flash" role="status">
+  {{ trashed }} video{{ "s" if trashed != 1 }} movido{{ "s" if trashed != 1 }} a la papelera.
+  {% if not_trashed %}<span class="error">{{ not_trashed }} no se pudieron mover.</span>{% endif %}
+  Se pueden recuperar desde la Papelera del Finder.
+</p>
+{% endif %}
+
 {% if tab == "errors" %}
   <ul class="errors">
   {% for video in groups.errors %}<li><b>{{ video.name }}</b>: {{ video.error }}</li>{% endfor %}
@@ -43,21 +55,43 @@
 {% elif not groups[tab] %}
   <p class="muted">Nada por aquí{% if job.status.active %} todavía{% endif %}.</p>
 {% else %}
+  {% if trashing %}
+  {# Checkboxes live in the tiles and join this form through their form="" attribute. #}
+  <form id="bulk-trash" method="post" action="/jobs/{{ job.id }}/trash" class="toolbar" data-bulk-trash>
+    <label class="check"><input type="checkbox" data-select-all> Seleccionar todos</label>
+    <button type="submit" class="danger" data-bulk-submit>
+      🗑 Mover seleccionados a la papelera <span data-selected-count></span>
+    </button>
+  </form>
+  {% endif %}
   <ul class="grid">
     {% for video in groups[tab] %}
     <li class="tile" {% if video.review %}data-review="{{ video.review }}"{% endif %}>
+      {% if trashing %}
+      <label class="pick" title="Marcar para borrar">
+        <input type="checkbox" name="video_ids" value="{{ video.id }}" form="bulk-trash"
+               data-size="{{ sizes[video.id] }}" aria-label="Marcar {{ video.name }} para borrar">
+      </label>
+      {% endif %}
       <a href="/videos/{{ video.id }}" class="thumb" aria-label="Abrir {{ video.name }}">
         <img src="/thumbs/{{ video.id }}.jpg" alt="" loading="lazy" width="480" height="270">
         <span class="at">{{ video.start_s | clock }}</span>
       </a>
       <div class="meta">
         <a href="/videos/{{ video.id }}" class="name">{{ video.name }}</a>
-        <p class="summary">{{ video.summary }}</p>
+        <p class="summary">{{ video.summary }}{% if trashing %} · {{ sizes[video.id] | filesizeformat }}{% endif %}</p>
         {{ review_note(video) }}
       </div>
-      {{ review_buttons(video, next_url) }}
+      <div class="actions">
+        {{ review_buttons(video, next_url) }}
+        {% if trashing %}{{ trash_button(video) }}{% endif %}
+      </div>
     </li>
     {% endfor %}
   </ul>
+{% endif %}
+{% if groups.deleted %}
+<p class="muted small">{{ groups.deleted | length }} video{{ "s" if groups.deleted | length != 1 }} de este análisis
+  ya se movi{{ "eron" if groups.deleted | length != 1 else "ó" }} a la papelera.</p>
 {% endif %}
 {% endblock %}

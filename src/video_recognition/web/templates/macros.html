@@ -25,3 +25,11 @@
 <span class="status {{ status }}">{{ {"queued": "en cola", "running": "procesando", "done": "terminado",
   "stopped": "detenido", "failed": "falló"}[status] }}</span>
 {%- endmacro %}
+
+
+{# Move one discarded video to the Trash. #}
+{% macro trash_button(video, label=false) -%}
+<form method="post" action="/videos/{{ video.id }}/trash" class="trash">
+  <button class="icon danger" title="Mover a la papelera" aria-label="Mover {{ video.name }} a la papelera">🗑{% if label %} Mover a la papelera{% endif %}</button>
+</form>
+{%- endmacro %}

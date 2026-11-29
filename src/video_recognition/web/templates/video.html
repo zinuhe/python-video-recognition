@@ -1,7 +1,10 @@
 {% extends "base.html" %}
-{% from "macros.html" import review_buttons, review_note %}
+{% from "macros.html" import review_buttons, review_note, trash_button %}
 {% block title %}{{ video.name }}{% endblock %}
-{% block scripts %}<script src="{{ static_url('js/video.js') }}" defer></script>{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('js/video.js') }}" defer></script>
+<script src="{{ static_url('js/trash.js') }}" defer></script>
+{% endblock %}
 {% block content %}
 <nav class="crumbs" aria-label="Navegación entre videos">
   <a href="/jobs/{{ job.id }}?tab={{ video.tab }}">← Análisis #{{ job.id }}</a>
@@ -22,10 +25,16 @@
     </p>
     <p>{{ review_note(video) }}</p>
   </div>
-  {{ review_buttons(video, "/videos/%d" | format(video.id)) }}
+  <div class="actions">
+    {% if not video.deleted_at %}{{ review_buttons(video, "/videos/%d" | format(video.id)) }}{% endif %}
+    {% if video.can_trash %}{{ trash_button(video, label=true) }}{% endif %}
+  </div>
 </section>
 
-{% if not video.error %}
+{% if video.deleted_at %}
+<p class="flash" role="status">Movido a la papelera el {{ video.deleted_at | short_datetime }}.
+  Se puede recuperar desde la Papelera del Finder.</p>
+{% elif not video.error %}
 <video id="player" controls preload="metadata" src="/videos/{{ video.id }}/file#t={{ video.start_s }}"></video>
 <p class="muted small">Atajos: <kbd>←</kbd> <kbd>→</kbd> anterior/siguiente · <kbd>1</kbd> sí hay ·
   <kbd>2</kbd> no hay · <kbd>espacio</kbd> reproducir</p>

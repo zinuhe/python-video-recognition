@@ -8,6 +8,7 @@ progress, keyboard shortcuts and seeking.
 import mimetypes
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, HTTPException, Request, status
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
@@ -15,9 +16,9 @@ from pydantic import ValidationError
 
 from ..pipeline import Settings
 from .db import Database
-from .deps import DbDep, JobDep, VideoDep, WorkerDep, templates
+from .deps import DbDep, JobDep, TrashDep, VideoDep, WorkerDep, templates
 from .models import JobCreate, Review
-from .services import cancel_job, queue_job, reviews_csv
+from .services import TrashResult, cancel_job, queue_job, reviews_csv, trash_videos
 
 router = APIRouter(include_in_schema=False)
 
@@ -67,10 +68,26 @@ async def create_job(request: Request, db: DbDep, worker: WorkerDep) -> Response
     return redirect(f"/jobs/{job.id}")
 
 
+def file_size(path: str) -> int:
+    try:
+        return Path(path).stat().st_size
+    except OSError:
+        return 0
+
+
 @router.get("/jobs/{job_id}", response_class=HTMLResponse)
-def job_page(request: Request, job: JobDep, db: DbDep, tab: Tab = "white") -> HTMLResponse:
+def job_page(
+    request: Request,
+    job: JobDep,
+    db: DbDep,
+    tab: Tab = "white",
+    trashed: int | None = None,
+    not_trashed: int | None = None,
+) -> HTMLResponse:
     videos = db.videos(job.id)
-    groups = {name: [v for v in videos if v.tab == name] for name in ("white", "discarded", "errors")}
+    groups = {
+        name: [v for v in videos if v.tab == name] for name in ("white", "discarded", "errors", "deleted")
+    }
     reviewed = [v for v in videos if v.review]
     return templates.TemplateResponse(
         request,
@@ -79,8 +96,11 @@ def job_page(request: Request, job: JobDep, db: DbDep, tab: Tab = "white") -> HT
             "job": job,
             "tab": tab,
             "groups": groups,
+            "sizes": {v.id: file_size(v.path) for v in groups["discarded"]},
             "reviewed": len(reviewed),
             "corrected": sum(v.corrected for v in reviewed),
+            "trashed": trashed,
+            "not_trashed": not_trashed,
         },
     )
 
@@ -93,7 +113,8 @@ def cancel(job: JobDep, db: DbDep) -> RedirectResponse:
 
 @router.get("/videos/{video_id}", response_class=HTMLResponse)
 def video_page(request: Request, video: VideoDep, db: DbDep) -> HTMLResponse:
-    ids = [v.id for v in db.videos(video.job_id)]
+    # Step through the videos still on disk, plus this one if it was trashed.
+    ids = [v.id for v in db.videos(video.job_id) if not v.deleted_at or v.id == video.id]
     i = ids.index(video.id)
     return templates.TemplateResponse(
         request,
@@ -132,8 +153,31 @@ def review(
     value: Annotated[Review | Literal["clear"], Form()],
     next_url: Annotated[str | None, Form(alias="next")] = None,
 ) -> RedirectResponse:
+    if video.deleted_at:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El video ya está en la papelera")
     db.set_review(video.id, None if value == "clear" else value)
     return redirect(local_url(next_url, f"/jobs/{video.job_id}"))
+
+
+def trash_redirect(job_id: int, result: TrashResult) -> RedirectResponse:
+    query = urlencode({"tab": "discarded", "trashed": len(result.moved), "not_trashed": len(result.skipped)})
+    return redirect(f"/jobs/{job_id}?{query}")
+
+
+@router.post("/videos/{video_id}/trash")
+def trash_one(video: VideoDep, db: DbDep, trash: TrashDep) -> RedirectResponse:
+    return trash_redirect(video.job_id, trash_videos([video], db, trash))
+
+
+@router.post("/jobs/{job_id}/trash")
+def trash_selected(
+    job: JobDep,
+    db: DbDep,
+    trash: TrashDep,
+    video_ids: Annotated[list[int], Form()] = [],  # noqa: B006 - FastAPI copies defaults
+) -> RedirectResponse:
+    wanted = set(video_ids)
+    return trash_redirect(job.id, trash_videos([v for v in db.videos(job.id) if v.id in wanted], db, trash))
 
 
 @router.get("/export/reviews.csv")

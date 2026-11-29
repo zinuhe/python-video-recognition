@@ -73,6 +73,7 @@ class Video:
     seconds: float | None
     review: Review | None
     reviewed_at: str | None
+    deleted_at: str | None = None
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Self:
@@ -97,7 +98,14 @@ class Video:
 
     @property
     def tab(self) -> str:
+        if self.deleted_at:
+            return "deleted"
         return "errors" if self.error else self.verdict.value
+
+    @property
+    def can_trash(self) -> bool:
+        """Only videos in the discarded list may be moved to the Trash."""
+        return self.tab == "discarded"
 
 
 # --- API schemas ----------------------------------------------------------
@@ -160,6 +168,7 @@ class VideoOut(BaseModel):
     error: str | None
     seconds: float | None
     reviewed_at: str | None
+    deleted_at: str | None  # moved to the Trash
 
 
 class VideoDetailOut(VideoOut):
@@ -182,3 +191,12 @@ class FolderListing(BaseModel):
     video_count: int  # in this folder and two levels below
     video_count_capped: bool  # True when there are at least this many
     shortcuts: list[FolderEntry]
+
+
+class TrashIn(BaseModel):
+    video_ids: list[int] = Field(min_length=1)
+
+
+class TrashOut(BaseModel):
+    moved: list[int]  # now in the Trash
+    skipped: dict[int, str]  # video id -> why it was not moved

@@ -45,6 +45,8 @@ slow model is only used where it adds real value.
   results with thumbnails and a player that opens at the moment of detection.
 - **Manual review**: mark each result right or wrong and export the reviews
   as CSV, to measure accuracy and tune the thresholds.
+- **Clean up**: move discarded videos to the system Trash, one by one or a
+  selection at once. Kept videos are never touched.
 - **JSON API** with interactive documentation at `/docs`.
 - **Command line** for batch runs and scripting, with a JSON report.
 - **Robust on real footage**: handles corrupt packets in camera files, times
@@ -101,7 +103,8 @@ reviews, in a local SQLite database.
 - The web UI listens only on `127.0.0.1`, rejects requests that come from
   other websites, and only serves video files it has itself indexed.
 - Videos are read in place and never copied. Only small thumbnails are
-  stored.
+  stored. The only change ever made to a video is moving a discarded one to
+  the Trash when you ask for it.
 
 ## Project layout
 

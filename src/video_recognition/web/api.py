@@ -4,10 +4,10 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
 
-from .deps import DbDep, JobDep, VideoDep, WorkerDep
+from .deps import DbDep, JobDep, TrashDep, VideoDep, WorkerDep
 from .folders import list_folder
-from .models import FolderListing, JobCreate, JobOut, ReviewIn, VideoDetailOut, VideoOut
-from .services import cancel_job, queue_job
+from .models import FolderListing, JobCreate, JobOut, ReviewIn, TrashIn, TrashOut, VideoDetailOut, VideoOut
+from .services import cancel_job, queue_job, trash_videos
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -62,3 +62,21 @@ def browse_folders(path: str = "~") -> FolderListing:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No existe esa carpeta") from None
     except PermissionError:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Sin permiso para leer esa carpeta") from None
+
+
+@router.delete("/videos/{video_id}")
+def trash_video(video: VideoDep, db: DbDep, trash: TrashDep) -> VideoOut:
+    """Move a discarded video to the Trash (it can be put back from there)."""
+    result = trash_videos([video], db, trash)
+    if video.id in result.skipped:
+        raise HTTPException(status.HTTP_409_CONFLICT, result.skipped[video.id])
+    return VideoOut.model_validate(db.video(video.id))
+
+
+@router.post("/jobs/{job_id}/trash")
+def trash_job_videos(job: JobDep, body: TrashIn, db: DbDep, trash: TrashDep) -> TrashOut:
+    """Move the given discarded videos of this job to the Trash."""
+    videos = {v.id: v for v in db.videos(job.id)}
+    result = trash_videos([videos[i] for i in body.video_ids if i in videos], db, trash)
+    result.skipped |= {i: "no pertenece a este análisis" for i in body.video_ids if i not in videos}
+    return TrashOut(moved=result.moved, skipped=result.skipped)

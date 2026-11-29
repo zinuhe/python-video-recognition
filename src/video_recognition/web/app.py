@@ -20,6 +20,7 @@ from . import api, views
 from .db import Database
 from .deps import STATIC_DIR, templates
 from .security import SameOriginWritesMiddleware
+from .services import TrashFunction, move_to_trash
 from .worker import EngineFactory, Worker
 
 DEFAULT_DATA_DIR = Path(os.environ.get("VIDEO_RECOGNITION_DATA_DIR", "data"))
@@ -33,8 +34,9 @@ def create_app(
     *,
     start_worker: bool = True,
     allowed_hosts: Sequence[str] = LOCAL_HOSTS,
+    trash: TrashFunction = move_to_trash,
 ) -> FastAPI:
-    """App factory: tests get their own data dir and a fake engine."""
+    """App factory: tests get their own data dir, a fake engine and a fake Trash."""
     db = Database(data_dir / "app.db")
     thumbs_dir = data_dir / "thumbs"
     worker = Worker(db, thumbs_dir, engines)
@@ -50,6 +52,7 @@ def create_app(
     app.state.db = db
     app.state.worker = worker
     app.state.thumbs_dir = thumbs_dir
+    app.state.trash = trash
 
     app.add_middleware(SameOriginWritesMiddleware)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))

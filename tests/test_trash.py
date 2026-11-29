@@ -1,0 +1,152 @@
+"""Moving discarded videos to the Trash, with a fake Trash."""
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from test_web import BASE, fake_engines, launch, run_jobs, write_video
+
+from video_recognition.web.app import create_app
+from video_recognition.web.db import Database
+
+
+class FakeTrash:
+    def __init__(self, fail: bool = False):
+        self.moved: list[Path] = []
+        self.fail = fail
+
+    def __call__(self, path: Path) -> None:
+        if self.fail:
+            raise OSError("disk says no")
+        self.moved.append(path)
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    d = tmp_path / "videos"
+    d.mkdir()
+    write_video(d / "a_dog.mp4")  # white
+    write_video(d / "b_empty.mp4")  # discarded
+    write_video(d / "c_empty.mp4")  # discarded
+    return d
+
+
+@pytest.fixture
+def trash() -> FakeTrash:
+    return FakeTrash()
+
+
+@pytest.fixture
+def client(tmp_path, folder, trash):
+    app = create_app(tmp_path / "data", engines=fake_engines, start_worker=False, trash=trash)
+    with TestClient(app, base_url=BASE) as c:
+        launch(c, folder)
+        run_jobs(c)
+        yield c
+
+
+def video_id(client, name: str) -> int:
+    return next(v.id for v in client.app.state.db.videos(1) if v.name == name)
+
+
+def test_trash_one_discarded_video(client, trash, folder):
+    vid = video_id(client, "b_empty.mp4")
+    r = client.post(f"/videos/{vid}/trash", follow_redirects=False)
+    assert r.headers["location"] == "/jobs/1?tab=discarded&trashed=1&not_trashed=0"
+    assert trash.moved == [folder / "b_empty.mp4"]
+
+    page = client.get("/jobs/1?tab=discarded&trashed=1&not_trashed=0").text
+    assert "b_empty.mp4" not in page
+    assert "c_empty.mp4" in page
+    assert "1 video movido a la papelera" in page
+    assert "ya se movió a la papelera" in page
+    assert "Movido a la papelera" in client.get(f"/videos/{vid}").text
+
+
+def test_bulk_trash_moves_only_the_checked_videos(client, trash, folder):
+    b, c = video_id(client, "b_empty.mp4"), video_id(client, "c_empty.mp4")
+    client.post("/jobs/1/trash", data={"video_ids": [b]})
+    assert trash.moved == [folder / "b_empty.mp4"]
+    assert client.app.state.db.video(c).deleted_at is None
+
+
+def test_white_videos_are_never_trashed(client, trash):
+    dog = video_id(client, "a_dog.mp4")
+    r = client.post("/jobs/1/trash", data={"video_ids": [dog]}, follow_redirects=False)
+    assert "not_trashed=1" in r.headers["location"]
+    assert (
+        client.post(f"/videos/{dog}/trash", follow_redirects=False)
+        .headers["location"]
+        .endswith("not_trashed=1")
+    )
+    assert trash.moved == []
+    assert client.app.state.db.video(dog).deleted_at is None
+
+
+def test_a_video_marked_white_by_hand_is_protected(client, trash):
+    vid = video_id(client, "b_empty.mp4")
+    client.post(f"/videos/{vid}/review", data={"value": "white"})
+    client.post(f"/videos/{vid}/trash")
+    assert trash.moved == []
+
+
+def test_failed_move_leaves_the_video_in_place(tmp_path, folder):
+    app = create_app(tmp_path / "data", engines=fake_engines, start_worker=False, trash=FakeTrash(fail=True))
+    with TestClient(app, base_url=BASE) as c:
+        launch(c, folder)
+        run_jobs(c)
+        vid = next(v.id for v in app.state.db.videos(1) if v.name == "b_empty.mp4")
+        r = c.post(f"/videos/{vid}/trash", follow_redirects=False)
+        assert "not_trashed=1" in r.headers["location"]
+        assert app.state.db.video(vid).deleted_at is None
+
+
+def test_a_file_already_gone_counts_as_trashed(client, trash, folder):
+    (folder / "b_empty.mp4").unlink()
+    vid = video_id(client, "b_empty.mp4")
+    client.post(f"/videos/{vid}/trash")
+    assert trash.moved == []
+    assert client.app.state.db.video(vid).deleted_at is not None
+
+
+def test_trashed_videos_cannot_be_reviewed(client):
+    vid = video_id(client, "b_empty.mp4")
+    client.post(f"/videos/{vid}/trash")
+    assert client.post(f"/videos/{vid}/review", data={"value": "white"}).status_code == 409
+
+
+def test_empty_selection_does_nothing(client, trash):
+    r = client.post("/jobs/1/trash", follow_redirects=False)
+    assert r.headers["location"].endswith("trashed=0&not_trashed=0")
+    assert trash.moved == []
+
+
+def test_discarded_tab_has_checkboxes_and_trash_icons_but_white_does_not(client):
+    discarded = client.get("/jobs/1?tab=discarded").text
+    assert discarded.count('name="video_ids"') == 2
+    assert discarded.count('action="/videos/') >= 2
+    assert "Mover seleccionados a la papelera" in discarded
+    white = client.get("/jobs/1?tab=white").text
+    assert 'name="video_ids"' not in white
+    assert '/trash"' not in white  # no trash forms
+
+
+def test_api_trash(client, trash, folder):
+    b, c, dog = (video_id(client, n) for n in ("b_empty.mp4", "c_empty.mp4", "a_dog.mp4"))
+    assert client.delete(f"/api/videos/{dog}").status_code == 409
+    assert client.delete(f"/api/videos/{b}").json()["deleted_at"]
+    result = client.post("/api/jobs/1/trash", json={"video_ids": [c, dog, 999]}).json()
+    assert result["moved"] == [c]
+    assert set(result["skipped"]) == {str(dog), "999"}
+    assert trash.moved == [folder / "b_empty.mp4", folder / "c_empty.mp4"]
+
+
+def test_older_databases_get_the_new_column(tmp_path):
+    path = tmp_path / "app.db"
+    Database(path)
+    with sqlite3.connect(path) as raw:
+        raw.execute("ALTER TABLE videos DROP COLUMN deleted_at")
+    Database(path)  # must add it back
+    with sqlite3.connect(path) as raw:
+        assert "deleted_at" in {row[1] for row in raw.execute("PRAGMA table_info(videos)")}

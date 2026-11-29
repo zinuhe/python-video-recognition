@@ -82,6 +82,12 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   review if set, else the automatic `white`, and decides the tab, the white
   count and the API filter. `Video.corrected` marks overrides; the CSV export
   compares automatic vs human. `db.py` migrates old 'ok'/'wrong' values.
+- Trashing: only videos whose final verdict is discarded (`Video.can_trash`)
+  can be moved to the Trash, one at a time (icon) or the ones checked in the
+  discarded tab (checkboxes join the `bulk-trash` form via `form=""`).
+  `services.trash_videos` uses send2trash so Finder can put them back; the
+  row stays with `deleted_at` set and drops out of the lists. `create_app`
+  takes a `trash` function so tests never touch the real Trash.
 - `db.py` — plain sqlite3, one connection per call (WAL), returns the
   dataclasses. `update_job`/`add_video` only accept whitelisted columns.
   Video files are served only by id (paths the worker stored), with range

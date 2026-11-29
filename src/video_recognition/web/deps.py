@@ -9,6 +9,7 @@ from fastapi.templating import Jinja2Templates
 
 from .db import Database
 from .models import Job, Video
+from .services import TrashFunction
 from .worker import Worker
 
 HERE = Path(__file__).parent
@@ -23,7 +24,12 @@ def get_worker(request: Request) -> Worker:
     return request.app.state.worker
 
 
+def get_trash(request: Request) -> TrashFunction:
+    return request.app.state.trash
+
+
 DbDep = Annotated[Database, Depends(get_db)]
+TrashDep = Annotated[TrashFunction, Depends(get_trash)]
 WorkerDep = Annotated[Worker, Depends(get_worker)]
 
 
