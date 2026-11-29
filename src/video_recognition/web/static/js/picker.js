@@ -19,10 +19,18 @@ function button(text, onClick, className = "") {
   return b;
 }
 
+// Counts stop early in huge folders (video_count_capped): then they mean
+// "at least this many", and an early-stopped 0 means "unknown".
+function countText({ video_count: n, video_count_capped: capped }) {
+  if (capped) return n ? `${n}+` : "?";
+  return String(n);
+}
+
 function videoCount(listing) {
+  if (listing.video_count_capped && !listing.video_count) return "Demasiadas subcarpetas para contar los videos";
   if (listing.video_count === 0) return "Sin videos aquí";
-  const n = listing.video_count_capped ? `${listing.video_count}+` : listing.video_count;
-  return `${n} video${listing.video_count === 1 ? "" : "s"} aquí y en sus subcarpetas`;
+  const plural = listing.video_count === 1 && !listing.video_count_capped ? "" : "s";
+  return `${countText(listing)} video${plural} aquí y en sus subcarpetas`;
 }
 
 async function show(path) {
@@ -49,7 +57,16 @@ async function show(path) {
 
   const items = [];
   if (current.parent) items.push(button("↑ Subir", () => show(current.parent), "up"));
-  for (const folder of current.folders) items.push(button(folder.name, () => show(folder.path)));
+  for (const folder of current.folders) {
+    const b = button(folder.name, () => show(folder.path));
+    const badge = document.createElement("span");
+    badge.className = folder.video_count ? "count" : "count none";
+    badge.textContent = countText(folder);
+    badge.title = "Videos en esta carpeta y dos niveles de subcarpetas";
+    b.append(badge);
+    b.setAttribute("aria-label", `${folder.name}, ${countText(folder)} videos`);
+    items.push(b);
+  }
   if (!current.folders.length) {
     const empty = document.createElement("span");
     empty.className = "muted";

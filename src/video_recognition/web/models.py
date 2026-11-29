@@ -192,14 +192,16 @@ class ReviewIn(BaseModel):
 class FolderEntry(BaseModel):
     name: str
     path: str
+    video_count: int | None = None  # videos in it and two levels below (subfolders only)
+    video_count_capped: bool = False  # True when the count stopped early: at least this many
 
 
 class FolderListing(BaseModel):
     path: str
     parent: str | None
     folders: list[FolderEntry]
-    video_count: int  # in this folder and two levels below
-    video_count_capped: bool  # True when there are at least this many
+    video_count: int  # in this folder and three levels below
+    video_count_capped: bool  # True when the count stopped early: at least this many
     shortcuts: list[FolderEntry]
 
 

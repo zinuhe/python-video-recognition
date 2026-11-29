@@ -364,6 +364,8 @@ def test_folder_listing(client, tmp_path, folder):
     assert [f["name"] for f in listing["folders"]] == ["data", "videos"]
     assert listing["video_count"] == 3  # counted one level down
     assert listing["parent"] == str(tmp_path.resolve().parent)
+    counts = {f["name"]: f["video_count"] for f in listing["folders"]}
+    assert counts["videos"] == 3 and counts["data"] == 0
 
     inner = client.get("/api/folders", params={"path": str(folder)}).json()
     assert [f["name"] for f in inner["folders"]] == ["sub"]  # dot folders hidden
@@ -386,8 +388,22 @@ def test_video_count_stops_early(tmp_path):
         (tmp_path / f"{i}.mp4").touch()
     (tmp_path / "a" / "b" / "c").mkdir(parents=True)
     (tmp_path / "a" / "b" / "c" / "deep.mp4").touch()  # three levels down: not counted
-    assert count_videos(tmp_path) == 5
-    assert count_videos(tmp_path, cap=3) == 3
+    assert count_videos(tmp_path) == (5, True)
+    assert count_videos(tmp_path, cap=3) == (3, False)
+    assert count_videos(tmp_path, max_dirs=1) == (5, False)  # "a" was never read
+
+
+def test_each_subfolder_shows_its_count(client, tmp_path):
+    root = tmp_path / "archive"
+    for month, days in {"24-05": 3, "24-06": 0}.items():
+        for day in range(days):
+            (root / month / f"{month}-{day:02d}").mkdir(parents=True)
+            (root / month / f"{month}-{day:02d}" / "clip.mp4").touch()
+        (root / month).mkdir(parents=True, exist_ok=True)
+    listing = client.get("/api/folders", params={"path": str(root)}).json()
+    counts = {f["name"]: (f["video_count"], f["video_count_capped"]) for f in listing["folders"]}
+    assert counts == {"24-05": (3, False), "24-06": (0, False)}
+    assert (listing["video_count"], listing["video_count_capped"]) == (3, False)
 
 
 def test_home_offers_the_picker_next_to_the_last_folder(client, folder):

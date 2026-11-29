@@ -118,6 +118,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .picker .folders button::before { content: "📁 "; }
 .picker .folders button.up::before { content: ""; }
 .picker .folders button:hover, .picker .folders button:focus-visible { background: var(--bg); }
+.picker .folders button .count { float: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.picker .folders button .count.none { opacity: .5; }
 .picker .folders .muted { display: block; padding: .5rem; }
 .picker footer span:last-child { display: flex; gap: .5rem; }
 
