@@ -3,7 +3,7 @@ frames YOLO was unsure of."""
 
 import sys
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Protocol
 
 import cv2
@@ -12,7 +12,9 @@ import numpy as np
 import ollama
 from pydantic import BaseModel, Field, ValidationError
 
+from .aggregate import RUN_TOLERANCE, RunWatch, Thresholds
 from .detect import FrameResult, VisionCheck
+from .motion import Box
 
 # The instruct variant answers directly. Plain "qwen3-vl:8b" is the thinking
 # variant: it reasons for hundreds of tokens per frame even with think=False,
@@ -123,12 +125,57 @@ class OllamaVision:
         return answer.people, animals
 
 
+class _Asker:
+    """Asks the vision model, reusing answers for nearly identical images and
+    counting failures in a row."""
+
+    def __init__(self, vision: VisionModel, reuse: bool):
+        self.vision = vision
+        self.reuse = reuse
+        self.failures = 0
+        # Last answered image per place: the whole frame, or one crop position.
+        self.last: dict[object, tuple[np.ndarray, VisionCheck]] = {}
+
+    def ask(
+        self, time_s: float, image: np.ndarray, place: object, crop: Box | None = None
+    ) -> VisionCheck | None:
+        where = (crop.x, crop.y, crop.side) if crop else None
+        fp = fingerprint(image) if self.reuse else None
+        if fp is not None and (previous := self.last.get(place)) and nearly_identical(fp, previous[0]):
+            source = previous[1]
+            return VisionCheck(
+                time_s, source.people, list(source.animals), 0.0, reused_from_s=source.time_s, crop=where
+            )
+        start = time.perf_counter()
+        try:
+            people, animals = self.vision.classify(image)
+        except VISION_ERRORS as e:
+            self.failures += 1
+            print(f"  vision failed at {time_s}s: {type(e).__name__}: {e}", file=sys.stderr)
+            if self.failures >= MAX_CONSECUTIVE_FAILURES:
+                raise VisionUnavailableError(f"vision model failed {self.failures} frames in a row") from e
+            return None
+        self.failures = 0
+        check = VisionCheck(time_s, people, animals, round(time.perf_counter() - start, 2), crop=where)
+        if fp is not None:
+            self.last[place] = (fp, check)
+        return check
+
+    def ask_crops(self, time_s: float, image: np.ndarray, boxes: list[Box]) -> VisionCheck | None:
+        """Ask about each moving region; the first one that shows someone wins."""
+        checks = [c for box in boxes if (c := self.ask(time_s, box.crop(image), box, crop=box))]
+        return next((c for c in checks if c.labels), checks[0] if checks else None)
+
+
 def apply_vision(
     frames: Iterable[FrameResult],
     vision: VisionModel | None,
     high: float,
     include_empty: bool = False,
     reuse: bool = True,
+    motion: Mapping[float, list[Box]] | None = None,
+    thresholds: Thresholds | None = None,
+    every_s: float = 1.0,
 ) -> Iterator[FrameResult]:
     """Ask the vision model about doubtful frames; drop images as we go.
 
@@ -137,41 +184,35 @@ def apply_vision(
     model is asked once instead of once per second, which is most of the
     time a run takes.
 
+    With `motion` (moving regions per frame time, from `motion.video_motion`),
+    frames where YOLO saw nobody also get their moving regions checked, as
+    full-resolution crops: that is how small animals far from the camera are
+    found. Crops are the costly part, so they are checked every other frame
+    (the run rule tolerates the gap: sightings at 0, 2, 4 s make a 5 s run),
+    and not at all once the video is already white.
+
     A frame the model fails on stays unchecked (its doubtful labels just do
     not count). Several failures in a row raise VisionUnavailableError.
     """
-    failures = 0
-    last: tuple[np.ndarray, VisionCheck] | None = None  # last frame the model answered
+    asker = _Asker(vision, reuse) if vision is not None else None
+    thresholds = thresholds or Thresholds()
+    watch = RunWatch(thresholds, every_s)
+    # Largest step between crop checks that still keeps a run unbroken.
+    motion_step = every_s + min(every_s, thresholds.max_gap_s)
+    next_motion = 0.0
     for frame in frames:
-        if vision is not None and frame.image is not None and needs_vision(frame, high, include_empty):
-            fp = fingerprint(frame.image) if reuse else None
-            if fp is not None and last is not None and nearly_identical(fp, last[0]):
-                source = last[1]
-                frame.vision = VisionCheck(
-                    time_s=frame.time_s,
-                    people=source.people,
-                    animals=list(source.animals),
-                    seconds=0.0,
-                    reused_from_s=source.time_s,
-                )
-            else:
-                start = time.perf_counter()
-                try:
-                    people, animals = vision.classify(frame.image)
-                except VISION_ERRORS as e:
-                    failures += 1
-                    print(f"  vision failed at {frame.time_s}s: {type(e).__name__}: {e}", file=sys.stderr)
-                    if failures >= MAX_CONSECUTIVE_FAILURES:
-                        raise VisionUnavailableError(f"vision model failed {failures} frames in a row") from e
-                else:
-                    failures = 0
-                    frame.vision = VisionCheck(
-                        time_s=frame.time_s,
-                        people=people,
-                        animals=animals,
-                        seconds=round(time.perf_counter() - start, 2),
-                    )
-                    if fp is not None:
-                        last = (fp, frame.vision)
+        if asker is not None and frame.image is not None:
+            if needs_vision(frame, high, include_empty):
+                frame.vision = asker.ask(frame.time_s, frame.image, "frame")
+            elif (
+                motion
+                and not watch.white
+                and not frame.detections
+                and frame.time_s + RUN_TOLERANCE * every_s >= next_motion
+                and (boxes := motion.get(frame.time_s))
+            ):
+                frame.vision = asker.ask_crops(frame.time_s, frame.image, boxes)
+                next_motion = frame.time_s + motion_step
+        watch.add(frame, high)
         frame.image = None
         yield frame

@@ -158,3 +158,31 @@ def aggregate(
         vision_checks=checks,
         candidates=candidates,
     )
+
+
+class RunWatch:
+    """Follows category runs frame by frame, to tell as soon as a video is
+    white (same rule as `aggregate`); lets expensive checks stop early."""
+
+    def __init__(self, thresholds: Thresholds, every_s: float):
+        self.every_s = every_s
+        self.max_gap_s = thresholds.max_gap_s
+        self.needed = thresholds.min_seconds - RUN_TOLERANCE * every_s
+        self.runs: dict[str, tuple[float, float]] = {}  # category -> (run start, last sighting)
+        self.white = False
+
+    def add(self, frame: FrameResult, high: float) -> None:
+        """Record the frame's confirmed categories (YOLO sure, or the vision model)."""
+        labels = {label for label, conf in frame.best_by_label().items() if conf >= high}
+        if frame.vision is not None:
+            labels |= frame.vision.labels
+        for category in {label_category(label) for label in labels}:
+            start, prev = self.runs.get(category, (frame.time_s, None))
+            if (
+                prev is not None
+                and frame.time_s - prev - self.every_s > self.max_gap_s + RUN_TOLERANCE * self.every_s
+            ):
+                start = frame.time_s
+            self.runs[category] = (start, frame.time_s)
+            if frame.time_s - start + self.every_s >= self.needed:
+                self.white = True

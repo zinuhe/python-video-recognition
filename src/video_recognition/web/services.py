@@ -19,6 +19,7 @@ def queue_job(request: JobCreate, db: Database, worker: Worker) -> Job:
     settings = Settings(
         vision=request.vision,
         vision_empty=request.vision_empty,
+        motion=request.vision and request.motion,
         min_seconds=request.min_seconds,
         every_s=request.every_s,
     )

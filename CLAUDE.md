@@ -53,6 +53,20 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   Use the `-instruct` model tag: plain `qwen3-vl:8b` is the thinking variant
   and ignores `think=False`. Every request has a timeout (a stuck request
   once hung a run for an hour); 3 failures in a row raise VisionUnavailableError.
+- `motion.py` — optional third stage (`Settings.motion`, `--motion`, the
+  "Buscar animales pequeños" checkbox; off by default; needs vision). YOLO sees frames at 640 px, so a ~40 px animal in a
+  1920 px Blink frame is invisible to it and never reaches the vision model
+  (found on a chipmunk clip: 0 detections in 61 frames). A first pass over
+  the video computes a background (per-pixel median of small gray frames);
+  regions that differ become square full-resolution crops (`Box`), and
+  `apply_vision` sends up to 2 per frame to the model, only for frames where
+  YOLO saw nobody. `VisionCheck.crop` records where. Reuse works per crop
+  position. Bigger YOLO input (1280/1920) was tried and does not help.
+  Cost control: crops only every other sampled second, and no more once the
+  video is already white (`aggregate.RunWatch`), so a white video's stored run
+  can be shorter than the real sighting. Measured on 31 discarded clips: 5
+  real animals recovered, ~52 s per video vs ~9 s without it. Two crops per
+  frame, not one: shimmering pool water is often the biggest region.
 - `cli.py` — finds videos, runs the pipeline, writes JSON; progress goes to
   stderr so stdout stays valid JSON. With `-o` the report is rewritten
   atomically after every video; on VisionUnavailableError it stops, keeps what it

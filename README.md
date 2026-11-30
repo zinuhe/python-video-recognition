@@ -96,6 +96,11 @@ YOLO weights are downloaded on the first run. Use `--help` to see every
 option, such as the sampling interval, the confidence thresholds and the
 number of seconds required.
 
+YOLO misses animals that are only a few dozen pixels in a wide camera frame.
+`--motion` (a checkbox in the web UI) also sends the regions that move to the
+vision model. It finds those small animals but makes a scan about five times
+slower, so it is off by default.
+
 ## Output
 
 Each run produces a report with the **white**, **discarded** and **error**

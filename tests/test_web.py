@@ -430,3 +430,11 @@ def test_home_offers_the_picker_next_to_the_last_folder(client, folder):
     assert 'data-start=""' in client.get("/").text
     launch(client, folder)
     assert f'data-start="{folder.parent}"' in client.get("/").text
+
+
+def test_motion_is_saved_only_with_vision(client, folder):
+    with_vision = launch(client, folder, vision="true", motion="true")
+    without = launch(client, folder, motion="true")
+    assert client.get(f"/api/jobs/{with_vision}").json()["settings"]["motion"] is True
+    assert client.get(f"/api/jobs/{without}").json()["settings"]["motion"] is False
+    assert 'name="motion"' in client.get("/").text

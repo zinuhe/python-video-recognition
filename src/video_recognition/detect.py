@@ -45,6 +45,9 @@ class VisionCheck:
     # Set when the frame was nearly identical to an earlier checked frame and
     # that frame's answer was reused instead of asking the model again.
     reused_from_s: float | None = None
+    # Set when the model looked at a moving region instead of the whole frame:
+    # (x, y, side) of the square crop, in full-resolution pixels.
+    crop: tuple[int, int, int] | None = None
 
     @property
     def labels(self) -> set[str]:

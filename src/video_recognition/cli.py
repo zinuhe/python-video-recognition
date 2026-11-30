@@ -59,6 +59,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="seconds to wait per frame (default 120)",
     )
     ap.add_argument(
+        "--motion",
+        action="store_true",
+        help="with --vision, also check moving regions of frames where YOLO saw nobody (small animals)",
+    )
+    ap.add_argument(
         "--no-vision-reuse",
         dest="vision_reuse",
         action="store_false",
@@ -98,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         vision_empty=args.vision_empty,
         vision_timeout_s=args.vision_timeout,
         vision_reuse=args.vision_reuse,
+        motion=args.motion,
     )
     report: dict = {
         "settings": settings.to_dict(),

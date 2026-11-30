@@ -126,6 +126,7 @@ class JobCreate(BaseModel):
     folder: Path
     vision: bool = False
     vision_empty: bool = False
+    motion: bool = False  # small moving things YOLO misses; needs vision
     min_seconds: float = Field(5.0, gt=0, le=600)
     every_s: float = Field(1.0, ge=0.25, le=60)
 
