@@ -15,7 +15,9 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   ollama`, like the user's `ollama-up`; stopped again on exit only if it
   started it), serves http://127.0.0.1:8150 and opens the browser. If the UI
   is already running it just opens the browser. `--no-browser`, `--no-ollama`,
-  `--port`. The user runs it as `videos-up` (in `~/.bash_aliases`). They do
+  `--port`, `--reload` (uvicorn reload on .py changes, via the import string
+  `video_recognition.web.app:create_app` with `factory=True`; a restart stops
+  a scan in progress, which shows as `stopped`). The user runs it as `videos-up` (in `~/.bash_aliases`). They do
   not want it as a launchd/background service. The preview config passes
   `--no-browser`.
 - `uv run ruff format . && uv run ruff check .` — format and lint (must pass)

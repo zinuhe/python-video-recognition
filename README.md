@@ -84,7 +84,9 @@ Ctrl-C stops the server, and Ollama too if this command started it:
 uv run video-recognition-web
 ```
 
-Use `--no-browser`, `--no-ollama` or `--port` to change that.
+Use `--no-browser`, `--no-ollama` or `--port` to change that. While changing
+the code, `--reload` restarts the server on every saved `.py` file (a scan in
+progress is stopped).
 
 Or run from the command line:
 

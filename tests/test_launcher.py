@@ -65,3 +65,16 @@ def test_a_port_taken_by_another_program_is_an_error(monkeypatch):
     monkeypatch.setattr(launcher, "port_in_use", lambda port: True)
     monkeypatch.setattr(launcher, "answers", lambda url: False)
     assert launcher.main(["--no-browser"]) == 1
+
+
+def test_reload_runs_the_app_factory_by_import_string(monkeypatch):
+    import uvicorn
+
+    calls = []
+    monkeypatch.setattr(launcher, "port_in_use", lambda port: False)
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: calls.append((app, kw)))
+    assert launcher.main(["--reload", "--no-browser", "--no-ollama"]) == 0
+    app, kw = calls[0]
+    assert app == "video_recognition.web.app:create_app"
+    assert kw["factory"] and kw["reload"]
+    assert kw["reload_dirs"][0].endswith("video_recognition")

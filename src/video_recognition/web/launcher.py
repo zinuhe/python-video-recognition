@@ -13,6 +13,7 @@ import time
 import webbrowser
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
+from pathlib import Path
 
 import httpx
 
@@ -109,6 +110,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", DEFAULT_PORT)))
     ap.add_argument("--no-browser", dest="browser", action="store_false", help="do not open a browser tab")
     ap.add_argument("--no-ollama", dest="ollama", action="store_false", help="do not start Ollama")
+    ap.add_argument(
+        "--reload",
+        action="store_true",
+        help="restart the server when the code changes (a scan in progress is stopped)",
+    )
     return ap.parse_args(argv)
 
 
@@ -135,5 +141,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.browser:
             open_when_ready(url)
         log.info("Web UI at %s (Ctrl-C to stop)", url)
-        uvicorn.run(create_app(), host="127.0.0.1", port=args.port)
+        if args.reload:
+            # Reloading needs the app as an import string. Only .py changes
+            # restart it (templates and static files are read fresh anyway),
+            # and Ollama keeps running.
+            package = Path(__file__).resolve().parent.parent
+            uvicorn.run(
+                "video_recognition.web.app:create_app",
+                factory=True,
+                host="127.0.0.1",
+                port=args.port,
+                reload=True,
+                reload_dirs=[str(package)],
+            )
+        else:
+            uvicorn.run(create_app(), host="127.0.0.1", port=args.port)
     return 0
