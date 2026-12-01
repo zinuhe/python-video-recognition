@@ -10,18 +10,19 @@
   <h1 id="new-title">Nuevo análisis</h1>
   <form method="post" action="/jobs" class="launch" novalidate>
     <div class="field wide">
-      <label for="folder">Carpeta de videos</label>
+      <label for="folder">Carpetas de videos</label>
       <div class="folder-input">
-        <input id="folder" name="folder" required value="{{ form.folder or '' }}"
-               placeholder="Elige una carpeta…" autocomplete="off"
+        {% set folder_text = (form.folder or '').strip() %}
+        <textarea id="folder" name="folder" required rows="{{ folder_text.splitlines() | length or 1 }}"
+               wrap="off" spellcheck="false" placeholder="Elige una o varias carpetas…" autocomplete="off"
                data-start="{{ start_folder }}"
                aria-describedby="folder-help{{ ' folder-error' if errors.folder }}"
-               {% if errors.folder %}aria-invalid="true"{% endif %}>
+               {% if errors.folder %}aria-invalid="true"{% endif %}>{{ folder_text }}</textarea>
         <button type="button" class="secondary-btn" data-open-picker aria-haspopup="dialog">Elegir…</button>
       </div>
       {% if errors.folder %}<p id="folder-error" class="error">{{ errors.folder }}</p>{% endif %}
-      <small id="folder-help">Haz clic para elegirla, o pega la ruta. Se busca también en subcarpetas;
-        los videos se leen en su sitio, no se copian.</small>
+      <small id="folder-help">Haz clic para elegir (marca varias para analizarlas en cola), o pega
+        las rutas, una por línea. Se busca también en subcarpetas; los videos se leen en su sitio, no se copian.</small>
     </div>
     {% set submitted = form | length > 0 %}
     <label class="check wide"><input type="checkbox" name="vision" value="true"
@@ -69,7 +70,7 @@
     </div>
     <ul class="folders" data-folders aria-label="Subcarpetas"></ul>
     <footer>
-      <span class="muted" data-count aria-live="polite"></span>
+      <span class="muted"><span data-count aria-live="polite"></span><button type="button" class="link" data-clear hidden>Quitar marcas</button></span>
       <span>
         <button value="cancel" class="secondary-btn">Cancelar</button>
         <button type="button" data-choose>Usar esta carpeta</button>

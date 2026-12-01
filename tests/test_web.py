@@ -438,3 +438,24 @@ def test_motion_is_saved_only_with_vision(client, folder):
     assert client.get(f"/api/jobs/{with_vision}").json()["settings"]["motion"] is True
     assert client.get(f"/api/jobs/{without}").json()["settings"]["motion"] is False
     assert 'name="motion"' in client.get("/").text
+
+
+def test_several_folders_queue_one_job_each(client, tmp_path, folder):
+    other = tmp_path / "other"
+    other.mkdir()
+    write_video(other / "d.mp4")
+    data = {"folder": f"{folder}\n\n{other}\n{folder}/", "min_seconds": "7"}  # repeated folder once
+    r = client.post("/jobs", data=data, follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (303, "/#jobs-title")
+    jobs = client.get("/api/jobs").json()
+    assert sorted(j["folder"] for j in jobs) == sorted([str(folder), str(other)])
+    assert {j["settings"]["min_seconds"] for j in jobs} == {7}
+
+
+def test_one_bad_folder_queues_nothing(client, tmp_path, folder):
+    missing = tmp_path / "nope"
+    r = client.post("/jobs", data={"folder": f"{folder}\n{missing}"})
+    assert r.status_code == 422
+    assert f"{missing}: No existe esa carpeta" in r.text
+    assert f"{folder}\n{missing}</textarea>" in r.text  # both kept for fixing
+    assert client.get("/api/jobs").json() == []

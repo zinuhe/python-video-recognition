@@ -74,7 +74,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 1.2rem; }
 .launch small { color: var(--muted); }
 .launch .error { margin: 0; font-size: .9rem; }
 [aria-invalid="true"] { border-color: var(--bad) !important; }
-input[type=text], input:not([type]), input[type=number] {
+input[type=text], input:not([type]), input[type=number], textarea {
   font: inherit; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px;
   background: var(--bg); color: var(--text);
 }
@@ -89,8 +89,8 @@ form.inline { display: inline; }
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .secondary-btn { background: transparent; color: var(--accent); border: 1px solid var(--line); }
-.folder-input { display: flex; gap: .5rem; }
-.folder-input input { flex: 1; min-width: 0; }
+.folder-input { display: flex; align-items: flex-start; gap: .5rem; }
+.folder-input textarea { flex: 1; min-width: 0; resize: vertical; overflow-x: auto; }
 
 /* folder picker */
 dialog {
@@ -118,8 +118,13 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
   list-style: none; margin: 0; padding: .3rem; overflow-y: auto; height: 20rem;
   border: 1px solid var(--line); border-radius: 8px;
 }
+.picker .folders li { display: flex; align-items: center; gap: .2rem; border-radius: 6px; }
+.picker .folders li.picked { background: var(--bg); }
+/* checkbox column: rows without one (↑ Subir) keep the same indent */
+.picker .folders li > input, .picker .folders li > .no-pick { flex: none; width: 1.6rem; margin: 0; }
+.picker .folders li > input { height: 1rem; cursor: pointer; accent-color: var(--accent); }
 .picker .folders button {
-  width: 100%; text-align: left; background: none; color: var(--text); font-weight: 400;
+  flex: 1; min-width: 0; text-align: left; background: none; color: var(--text); font-weight: 400;
   padding: .35rem .6rem; border-radius: 6px;
 }
 .picker .folders button::before { content: "📁 "; }
@@ -133,6 +138,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .picker .folders button .done.some { color: var(--orange); }
 .picker .folders .muted { display: block; padding: .5rem; }
 .picker footer span:last-child { display: flex; gap: .5rem; white-space: nowrap; }
+.picker footer .link { background: none; color: var(--accent); font-weight: 400; padding: 0 0 0 .4rem; }
 
 /* status pills */
 .status {

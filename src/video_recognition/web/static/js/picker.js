@@ -1,6 +1,8 @@
 // Folder picker: a <dialog> that browses folders through /api/folders and
-// writes the chosen path into the form field. Without JS the field is a
-// plain text input, so pasting a path still works.
+// writes the chosen path into the form field. Folders can also be checked,
+// across several listings, to queue one scan per folder: the field then gets
+// one path per line. Without JS the field is a plain textarea, so pasting
+// paths still works.
 const input = document.getElementById("folder");
 const dialog = document.getElementById("picker");
 const pathBox = document.getElementById("picker-path");
@@ -9,7 +11,12 @@ const shortcutsNav = dialog.querySelector("[data-shortcuts]");
 const countLabel = dialog.querySelector("[data-count]");
 const errorBox = dialog.querySelector("[data-error]");
 const sortButtons = dialog.querySelectorAll("[data-sort]");
+const chooseButton = dialog.querySelector("[data-choose]");
+const clearButton = dialog.querySelector("[data-clear]");
 let current = null; // last listing shown
+// Checked folders: path → listing entry (null when it came from the field
+// and has not been listed yet, so its count is unknown).
+const picked = new Map();
 
 // Sort: a key ("name" or "videos") and a direction. Picking a key starts
 // with its natural direction (A→Z, most videos first); clicking it again
@@ -86,6 +93,34 @@ function videoCount(listing) {
   return `${countText(listing)} video${plural}${where}${done}`;
 }
 
+const fieldPaths = () => input.value.split("\n").map((p) => p.trim()).filter(Boolean);
+
+function setField(paths) {
+  input.value = paths.join("\n");
+  input.rows = Math.max(1, paths.length);
+  input.removeAttribute("aria-invalid");
+}
+
+// Footer: the current folder's count, or what is checked.
+function showFooter() {
+  clearButton.hidden = !picked.size;
+  if (!picked.size) {
+    countLabel.textContent = current ? videoCount(current) : "";
+    chooseButton.textContent = "Usar esta carpeta";
+    return;
+  }
+  const n = picked.size;
+  const entries = [...picked.values()];
+  let text = `${n} carpeta${n === 1 ? "" : "s"} marcada${n === 1 ? "" : "s"}`;
+  if (entries.every(Boolean)) {
+    const total = entries.reduce((sum, f) => sum + f.video_count, 0);
+    const capped = entries.some((f) => f.video_count_capped);
+    text += ` · ${total}${capped ? "+" : ""} videos`;
+  }
+  countLabel.textContent = text;
+  chooseButton.textContent = `Usar ${n} carpeta${n === 1 ? "" : "s"}`;
+}
+
 async function show(path) {
   let response;
   try {
@@ -106,7 +141,8 @@ async function show(path) {
   errorBox.hidden = true;
   current = await response.json();
   pathBox.value = current.path;
-  countLabel.textContent = videoCount(current);
+  for (const folder of current.folders) if (picked.has(folder.path)) picked.set(folder.path, folder);
+  showFooter();
   shortcutsNav.replaceChildren(...current.shortcuts.map((s) => button(s.name, () => show(s.path))));
   render();
   list.scrollTop = 0;
@@ -116,7 +152,11 @@ async function show(path) {
 function render() {
   showSort();
   const items = [];
-  if (current.parent) items.push(button("↑ Subir", () => show(current.parent), "up"));
+  if (current.parent) {
+    const spacer = document.createElement("span");
+    spacer.className = "no-pick";
+    items.push([spacer, button("↑ Subir", () => show(current.parent), "up")]);
+  }
   for (const folder of [...current.folders].sort(compare)) {
     const b = button(folder.name, () => show(folder.path));
     const badge = document.createElement("span");
@@ -132,7 +172,19 @@ function render() {
     const plural = folder.video_count === 1 && !folder.video_count_capped ? "" : "s";
     const label = [`${folder.name}, ${countText(folder)} video${plural}`, ANALYSIS_TEXT[state](folder)];
     b.setAttribute("aria-label", label.filter(Boolean).join(", "));
-    items.push(b);
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.checked = picked.has(folder.path);
+    check.disabled = !folder.video_count && !folder.video_count_capped;
+    check.setAttribute("aria-label", `Marcar ${folder.name}`);
+    check.title = check.disabled ? "Sin videos" : "Marcar para analizar";
+    check.addEventListener("change", () => {
+      if (check.checked) picked.set(folder.path, folder);
+      else picked.delete(folder.path);
+      check.parentElement.classList.toggle("picked", check.checked);
+      showFooter();
+    });
+    items.push([check, b]);
   }
   if (!current.folders.length) {
     const empty = document.createElement("span");
@@ -143,7 +195,8 @@ function render() {
   list.replaceChildren(
     ...items.map((item) => {
       const li = document.createElement("li");
-      li.append(item);
+      li.append(...[item].flat());
+      li.classList.toggle("picked", Boolean(li.querySelector("input:checked")));
       return li;
     }),
   );
@@ -163,15 +216,21 @@ for (const b of sortButtons) {
 }
 
 function open() {
+  // Several paths in the field: they come back checked, and browsing starts
+  // next to the first one.
+  const paths = fieldPaths();
+  picked.clear();
+  if (paths.length > 1) for (const p of paths) picked.set(p, null);
   dialog.showModal();
-  show(input.value.trim() || input.dataset.start || "~");
+  const start = paths.length > 1 ? paths[0].replace(/\/[^/]+\/?$/, "") || "/" : paths[0];
+  show(start || input.dataset.start || "~");
 }
 
 document.querySelector("[data-open-picker]").addEventListener("click", open);
 // Clicking the empty field opens the picker; with a path in it, the user is
 // probably editing it, so leave it alone.
 input.addEventListener("click", () => {
-  if (!input.value.trim()) open();
+  if (!fieldPaths().length) open();
 });
 
 dialog.querySelector("[data-go]").addEventListener("click", () => show(pathBox.value));
@@ -182,12 +241,20 @@ pathBox.addEventListener("keydown", (event) => {
   }
 });
 
-dialog.querySelector("[data-choose]").addEventListener("click", () => {
-  if (!current) return;
-  input.value = current.path;
-  input.removeAttribute("aria-invalid");
+chooseButton.addEventListener("click", () => {
+  if (picked.size) {
+    const byPath = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+    setField([...picked.keys()].sort(byPath));
+  } else if (current) setField([current.path]);
+  else return;
   dialog.close();
   input.focus();
+});
+
+clearButton.addEventListener("click", () => {
+  picked.clear();
+  if (current) render();
+  showFooter();
 });
 
 showSort();

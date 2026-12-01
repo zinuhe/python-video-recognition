@@ -53,19 +53,37 @@ def home(request: Request, db: DbDep) -> HTMLResponse:
 
 @router.post("/jobs", response_class=HTMLResponse)
 async def create_job(request: Request, db: DbDep, worker: WorkerDep) -> Response:
+    """One job per folder: the field holds one path per line (the picker
+    writes several when folders are checked). Nothing is queued unless every
+    folder is valid."""
     form = dict(await request.form())
-    try:
-        job_request = JobCreate.model_validate(form)
-    except ValidationError as e:
-        errors = {str(err["loc"][0]): err["msg"].removeprefix("Value error, ") for err in e.errors()}
+    lines = [line.strip() for line in str(form.get("folder", "")).splitlines()]
+    folders = list(dict.fromkeys(line for line in lines if line)) or [""]
+    job_requests: list[JobCreate] = []
+    errors: dict[str, str] = {}
+    folder_errors: list[str] = []
+    for folder in folders:
+        try:
+            job_requests.append(JobCreate.model_validate({**form, "folder": folder}))
+        except ValidationError as e:
+            for err in e.errors():
+                field, message = str(err["loc"][0]), err["msg"].removeprefix("Value error, ")
+                if field == "folder":
+                    folder_errors.append(f"{folder}: {message}" if len(folders) > 1 else message)
+                else:
+                    errors.setdefault(field, message)
+    if folder_errors:
+        errors["folder"] = " · ".join(folder_errors)
+    if errors:
         return templates.TemplateResponse(
             request,
             "home.html",
             home_context(db, form, errors),
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
-    job = queue_job(job_request, db, worker)
-    return redirect(f"/jobs/{job.id}")
+    unique = {r.folder: r for r in job_requests}.values()  # two spellings of one folder
+    jobs = [queue_job(r, db, worker) for r in unique]
+    return redirect(f"/jobs/{jobs[0].id}" if len(jobs) == 1 else "/#jobs-title")
 
 
 def file_size(path: str) -> int:

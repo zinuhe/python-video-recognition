@@ -112,6 +112,11 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   (`analyzed_count`, matched by path against `db.analyzed_paths()`, from any
   job); the picker shows a green check when all are analyzed, orange when
   only some (or the count stopped early), nothing when none.
+  Folders can be checked (across listings) to queue several scans at once:
+  the form's `folder` field is a textarea with one path per line, and
+  `views.create_job` queues one job per folder with the same settings (the
+  API's `JobCreate` stays one folder). If any folder is invalid nothing is
+  queued; several jobs redirect to the home list, one to its job page.
 - `security.py` — rejects cross-site writes (Origin/Referer check);
   `TrustedHostMiddleware` blocks DNS rebinding. Tests use base_url
   `http://127.0.0.1:8150`.
