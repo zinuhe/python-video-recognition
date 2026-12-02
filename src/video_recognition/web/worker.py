@@ -9,22 +9,35 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
 
 from ..aggregate import VideoResult
 from ..frames import frame_at
-from ..pipeline import Settings, find_videos, process_video
+from ..pipeline import Settings, find_videos, process_video, recheck_motion
 from ..vision import OllamaVision, VisionUnavailableError
 from .db import Database
 from .models import JobStatus
 
 log = logging.getLogger(__name__)
 
-# Builds, for one job's settings, a function that processes one video.
-# Raises VisionUnavailableError if the vision model cannot be used at all.
-EngineFactory = Callable[[Settings], Callable[[Path], VideoResult]]
+
+@dataclass
+class Engine:
+    """How one job processes videos."""
+
+    process: Callable[[Path], VideoResult]
+    # Second pass over the videos the first pass discarded (motion crops with
+    # another model), given the first result; None when the job has none.
+    recheck: Callable[[Path, VideoResult], VideoResult] | None = None
+
+
+# Builds the engine for one job's settings (a plain function is an engine
+# without a second pass). Raises VisionUnavailableError if a vision model
+# cannot be used at all.
+EngineFactory = Callable[[Settings], Engine | Callable[[Path], VideoResult]]
 
 
 class DefaultEngines:
@@ -33,7 +46,7 @@ class DefaultEngines:
     def __init__(self):
         self._detectors: dict[tuple[str, float], object] = {}
 
-    def __call__(self, settings: Settings) -> Callable[[Path], VideoResult]:
+    def __call__(self, settings: Settings) -> Engine:
         from ..detect import Detector  # imports torch: only when a job runs
 
         key = (settings.model, settings.low)
@@ -45,7 +58,12 @@ class DefaultEngines:
         if settings.vision:
             vision = OllamaVision(model=settings.vision_model, timeout_s=settings.vision_timeout_s)
             vision.check_available()
-        return lambda path: process_video(path, detector, vision, settings)
+        recheck = None
+        if vision is not None and settings.motion:
+            crops = OllamaVision(model=settings.motion_model, timeout_s=settings.vision_timeout_s)
+            crops.check_available()
+            recheck = lambda path, first: recheck_motion(path, detector, crops, settings, first)  # noqa: E731
+        return Engine(lambda path: process_video(path, detector, vision, settings), recheck)
 
 
 def player_start(result: VideoResult) -> float:
@@ -145,45 +163,89 @@ class Worker:
         log.info("job %s: %d videos in %s", job_id, len(videos), job.folder)
 
         try:
-            process = self.engines(settings)
+            engine = self.engines(settings)
         except VisionUnavailableError as e:
             self.db.update_job(job_id, status=JobStatus.FAILED, message=str(e))
             return
+        if not isinstance(engine, Engine):
+            engine = Engine(engine)
 
+        discarded: list[tuple[int, Path, VideoResult, float]] = []
         for done, path in enumerate(videos, 1):
-            if self._should_stop(job_id):
-                self.db.update_job(
-                    job_id, status=JobStatus.STOPPED, message="detenido por el usuario", current=None
-                )
+            if self._stopped(job_id):
                 return
             self.db.update_job(job_id, current=path.name)
             start = time.perf_counter()
             try:
-                result = process(path)
+                result = engine.process(path)
             except VisionUnavailableError as e:
-                self.db.update_job(
-                    job_id, status=JobStatus.STOPPED, message=f"{e} (en {path.name})", current=None
-                )
+                self._stop_job(job_id, f"{e} (en {path.name})")
                 return
             except ValueError as e:
                 self.db.add_video(job_id, path, error=str(e))
             else:
-                self._store(job_id, path, result, time.perf_counter() - start)
+                seconds = round(time.perf_counter() - start, 1)
+                video_id = self._store(job_id, path, result, seconds)
+                if not result.white:
+                    discarded.append((video_id, path, result, seconds))
             self.db.update_job(job_id, done=done)
 
+        if engine.recheck is not None and not self._recheck(job_id, engine.recheck, discarded):
+            return
         self.db.update_job(job_id, status=JobStatus.DONE, current=None)
         log.info("job %s done", job_id)
 
-    def _store(self, job_id: int, path: Path, result: VideoResult, seconds: float) -> None:
+    def _recheck(
+        self,
+        job_id: int,
+        recheck: Callable[[Path, VideoResult], VideoResult],
+        discarded: list[tuple[int, Path, VideoResult, float]],
+    ) -> bool:
+        """Second pass over the discarded videos, once all first passes are
+        done (each pass uses its own model, and both do not fit in memory at
+        once). False if the job was stopped."""
+        log.info("job %s: second pass over %d discarded videos", job_id, len(discarded))
+        for i, (video_id, path, first, first_seconds) in enumerate(discarded, 1):
+            if self._stopped(job_id):
+                return False
+            self.db.update_job(job_id, current=f"{path.name} · animales pequeños {i}/{len(discarded)}")
+            start = time.perf_counter()
+            try:
+                result = recheck(path, first)
+            except VisionUnavailableError as e:
+                self._stop_job(job_id, f"{e} (en {path.name}, buscando animales pequeños)")
+                return False
+            except ValueError:
+                continue  # it was readable a moment ago; keep the first result
+            seconds = first_seconds + round(time.perf_counter() - start, 1)
+            self._store(job_id, path, result, seconds, video_id=video_id)
+        return True
+
+    def _stopped(self, job_id: int) -> bool:
+        if not self._should_stop(job_id):
+            return False
+        self._stop_job(job_id, "detenido por el usuario")
+        return True
+
+    def _stop_job(self, job_id: int, message: str) -> None:
+        self.db.update_job(job_id, status=JobStatus.STOPPED, message=message, current=None)
+
+    def _store(
+        self, job_id: int, path: Path, result: VideoResult, seconds: float, video_id: int | None = None
+    ) -> int:
+        """Add the video's row, or replace its result (second pass)."""
         start_s = player_start(result)
-        video_id = self.db.add_video(
-            job_id,
-            path,
-            white=int(result.white),
-            categories=json.dumps(result.categories),
-            summary=summary(result),
-            start_s=start_s,
-            result=json.dumps(result.to_dict(), ensure_ascii=False),
-            seconds=round(seconds, 1),
-        )
+        fields = {
+            "white": int(result.white),
+            "categories": json.dumps(result.categories),
+            "summary": summary(result),
+            "start_s": start_s,
+            "result": json.dumps(result.to_dict(), ensure_ascii=False),
+            "seconds": round(seconds, 1),
+        }
+        if video_id is None:
+            video_id = self.db.add_video(job_id, path, **fields)
+        else:
+            self.db.update_video(video_id, **fields)
         save_thumbnail(path, start_s + 0.5, self.thumbs_dir / f"{video_id}.jpg")
+        return video_id

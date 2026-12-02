@@ -160,6 +160,12 @@ class Database:
                 f"INSERT INTO videos ({columns}) VALUES ({marks})", tuple(values.values())
             ).lastrowid
 
+    def update_video(self, video_id: int, **fields: Any) -> None:
+        _check(fields, VIDEO_FIELDS)
+        assignments = ", ".join(f"{k} = ?" for k in fields)
+        with self._connect() as db:
+            db.execute(f"UPDATE videos SET {assignments} WHERE id = ?", (*fields.values(), video_id))
+
     def video(self, video_id: int) -> Video | None:
         with self._connect() as db:
             row = db.execute("SELECT * FROM videos WHERE id = ?", (video_id,)).fetchone()

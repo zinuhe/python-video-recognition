@@ -55,20 +55,39 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   Use the `-instruct` model tag: plain `qwen3-vl:8b` is the thinking variant
   and ignores `think=False`. Every request has a timeout (a stuck request
   once hung a run for an hour); 3 failures in a row raise VisionUnavailableError.
-- `motion.py` — optional third stage (`Settings.motion`, `--motion`, the
-  "Buscar animales pequeños" checkbox; off by default; needs vision). YOLO sees frames at 640 px, so a ~40 px animal in a
-  1920 px Blink frame is invisible to it and never reaches the vision model
-  (found on a chipmunk clip: 0 detections in 61 frames). A first pass over
-  the video computes a background (per-pixel median of small gray frames);
-  regions that differ become square full-resolution crops (`Box`), and
-  `apply_vision` sends up to 2 per frame to the model, only for frames where
-  YOLO saw nobody. `VisionCheck.crop` records where. Reuse works per crop
-  position. Bigger YOLO input (1280/1920) was tried and does not help.
+- `motion.py` — optional second pass over discarded videos (`Settings.motion`,
+  `--motion`, the "Buscar animales pequeños" checkbox; off by default; needs
+  vision). YOLO sees frames at 640 px, so a ~40 px animal in a 1920 px Blink
+  frame is invisible to it and never reaches the vision model (found on a
+  chipmunk clip: 0 detections in 61 frames). It computes a background
+  (per-pixel median of small gray frames); regions that differ become square
+  full-resolution crops (`Box`), and `apply_vision` sends up to 2 per frame to
+  the crop model, only for frames where YOLO saw nobody. `VisionCheck.crop`
+  records where. Reuse works per crop position. Bigger YOLO input (1280/1920)
+  was tried and does not help.
   Cost control: crops only every other sampled second, and no more once the
   video is already white (`aggregate.RunWatch`), so a white video's stored run
-  can be shorter than the real sighting. Measured on 31 discarded clips: 5
-  real animals recovered, ~52 s per video vs ~9 s without it. Two crops per
-  frame, not one: shimmering pool water is often the biggest region.
+  can be shorter than the real sighting. Two crops per frame, not one:
+  shimmering pool water is often the biggest region.
+  Crop model: `Settings.motion_model` / `--motion-model`, default
+  `vision.MOTION_MODEL` (Inkling 2 Mini, MLX build). Compared on real clips
+  (31 discarded 24-06 videos): Qwen alone on crops recovered 5 real animals;
+  Inkling alone 9 real + 1 false white (it invents people on foggy night
+  frames, 20 of 120 whole-frame answers differed from Qwen's); Qwen on whole
+  frames + Inkling on crops: 9 real, 0 false, ~52 s per discarded video.
+  Inkling (23 GB) and Qwen (8 GB) do not fit in the GPU share of the 36 GB Mac
+  together, so Ollama swaps them: hence a separate pass. The worker and the
+  CLI run every first pass (Qwen), then `pipeline.recheck_motion` on each
+  discarded video, which reruns YOLO, reuses the first pass's answers for
+  doubtful frames (`apply_vision(known=...)`, matched by frame time) and asks
+  only crops (`crop_vision`). Each model loads once per job. The web updates
+  the video row in place (`db.update_video`), adds the time to its seconds,
+  and shows "animales pequeños i/n" in `current`; worker engines are
+  `worker.Engine(process, recheck)` (a plain function means no second pass).
+  The MLX build has no structured output (Ollama answers 501): `OllamaVision`
+  then asks for the JSON in the prompt (`JSON_HINT`) and reads it from the
+  text; it also reasons ~200 hidden tokens per image even with think=False
+  (~4 s per crop).
 - `cli.py` — finds videos, runs the pipeline, writes JSON; progress goes to
   stderr so stdout stays valid JSON. With `-o` the report is rewritten
   atomically after every video; on VisionUnavailableError it stops, keeps what it

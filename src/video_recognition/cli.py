@@ -6,8 +6,9 @@ import sys
 import time
 from pathlib import Path
 
-from .pipeline import Settings, find_videos, process_video
-from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, OllamaVision, VisionUnavailableError
+from .aggregate import VideoResult
+from .pipeline import Settings, find_videos, process_video, recheck_motion
+from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, MOTION_MODEL, OllamaVision, VisionUnavailableError
 
 
 def collect_videos(paths: list[Path]) -> list[Path]:
@@ -61,7 +62,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument(
         "--motion",
         action="store_true",
-        help="with --vision, also check moving regions of frames where YOLO saw nobody (small animals)",
+        help="with --vision, a second pass over discarded videos: moving regions where YOLO saw nobody "
+        "(small animals), asked to --motion-model",
+    )
+    ap.add_argument(
+        "--motion-model",
+        default=MOTION_MODEL,
+        help=f"Ollama model for --motion crops (default {MOTION_MODEL})",
     )
     ap.add_argument(
         "--no-vision-reuse",
@@ -72,6 +79,37 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return ap.parse_args(argv)
 
 
+def second_pass(
+    discarded: list[tuple[Path, VideoResult]], detector, crops, settings: Settings, report: dict, out
+) -> None:
+    """Look again at the discarded videos for small moving animals, with the
+    crop model (after all first passes: both models do not fit in memory)."""
+    for i, (path, first) in enumerate(discarded, 1):
+        start = time.perf_counter()
+        try:
+            result = recheck_motion(path, detector, crops, settings, first)
+        except VisionUnavailableError as e:
+            print(f"[motion {i}/{len(discarded)}] {path.name}: {e}; stopping", file=sys.stderr)
+            report["stopped"] = f"{e} while looking for small animals in {path}"
+            return
+        except ValueError as e:
+            print(f"[motion {i}/{len(discarded)}] {path.name}: {e}", file=sys.stderr)
+            continue
+        tags = f"WHITE ({', '.join(result.labels)})" if result.white else "still discarded"
+        print(
+            f"[motion {i}/{len(discarded)}] {path.name}: {tags} ({time.perf_counter() - start:.1f}s)",
+            file=sys.stderr,
+        )
+        index = next(n for n, r in enumerate(report["discarded"]) if r["video"] == str(path))
+        if result.white:
+            del report["discarded"][index]
+            report["white"].append(result.to_dict())
+        else:
+            report["discarded"][index] = result.to_dict()
+        if out:
+            write_report(report, out)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     videos = collect_videos(args.paths)
@@ -79,11 +117,17 @@ def main(argv: list[str] | None = None) -> int:
         print("no videos found", file=sys.stderr)
         return 1
 
-    vision = None
+    vision = crops = None
     if args.vision:
         vision = OllamaVision(model=args.vision_model, host=args.ollama_host, timeout_s=args.vision_timeout)
+        if args.motion:
+            crops = OllamaVision(
+                model=args.motion_model, host=args.ollama_host, timeout_s=args.vision_timeout
+            )
         try:
             vision.check_available()
+            if crops is not None:
+                crops.check_available()
         except VisionUnavailableError as e:
             print(f"error: {e}", file=sys.stderr)
             return 1
@@ -104,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
         vision_timeout_s=args.vision_timeout,
         vision_reuse=args.vision_reuse,
         motion=args.motion,
+        motion_model=args.motion_model,
     )
     report: dict = {
         "settings": settings.to_dict(),
@@ -115,6 +160,7 @@ def main(argv: list[str] | None = None) -> int:
         "errors": [],
     }
 
+    discarded: list[tuple[Path, VideoResult]] = []  # for the second pass
     for i, path in enumerate(videos, 1):
         start = time.perf_counter()
         try:
@@ -146,8 +192,13 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         report["white" if result.white else "discarded"].append(result.to_dict())
+        if not result.white:
+            discarded.append((path, result))
         if args.out:
             write_report(report, args.out)  # after every video, so a crash loses at most one
+
+    if crops is not None and report["stopped"] is None:
+        second_pass(discarded, detector, crops, settings, report, args.out)
 
     report["complete"] = report["stopped"] is None
     print(f"{len(report['white'])} white, {len(report['discarded'])} discarded", file=sys.stderr)

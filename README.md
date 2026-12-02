@@ -99,9 +99,11 @@ option, such as the sampling interval, the confidence thresholds and the
 number of seconds required.
 
 YOLO misses animals that are only a few dozen pixels in a wide camera frame.
-`--motion` (a checkbox in the web UI) also sends the regions that move to the
-vision model. It finds those small animals but makes a scan about five times
-slower, so it is off by default.
+`--motion` (a checkbox in the web UI) adds a second pass over the discarded
+videos: the regions that move are cropped at full resolution and sent to a
+second vision model (`--motion-model`, by default `inkling-2-mini:26b-a5b-nvfp4`;
+`ollama pull` it first). It finds those small animals but is much slower, so it
+is off by default.
 
 ## Output
 

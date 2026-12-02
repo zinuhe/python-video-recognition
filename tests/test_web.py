@@ -11,6 +11,7 @@ from video_recognition.vision import VisionUnavailableError
 from video_recognition.web.app import create_app
 from video_recognition.web.deps import duration
 from video_recognition.web.models import Job, JobStatus
+from video_recognition.web.worker import Engine
 
 BASE = "http://127.0.0.1:8150"
 
@@ -459,3 +460,25 @@ def test_one_bad_folder_queues_nothing(client, tmp_path, folder):
     assert f"{missing}: No existe esa carpeta" in r.text
     assert f"{folder}\n{missing}</textarea>" in r.text  # both kept for fixing
     assert client.get("/api/jobs").json() == []
+
+
+def test_second_pass_rechecks_only_discarded_videos(tmp_path, folder):
+    rechecked = []
+
+    def engines(settings):
+        def recheck(path: Path, first):
+            rechecked.append(path.name)
+            frames = [FrameResult(t, [Detection("chipmunk", 0.9)]) for t in range(8)]
+            return aggregate(str(path), 8, frames, settings.thresholds, every_s=settings.every_s)
+
+        return Engine(fake_engines(settings), recheck)
+
+    with make_client(tmp_path, engines) as client:
+        job_id = launch(client, folder, vision="true", motion="true")
+        run_jobs(client)
+        job = client.get(f"/api/jobs/{job_id}").json()
+        videos = {v["name"]: v for v in client.get(f"/api/jobs/{job_id}/videos").json()}
+    assert rechecked == ["b_empty.mp4"]  # not the white one, not the unreadable one
+    assert job["status"] == "done" and job["white_count"] == 2
+    assert videos["b_empty.mp4"]["white"] is True
+    assert len(videos) == 3  # updated in place, not added again

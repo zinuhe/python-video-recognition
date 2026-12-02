@@ -1,10 +1,13 @@
+from types import SimpleNamespace
+
 import httpx
 import numpy as np
+import ollama
 import pytest
 
 from video_recognition.aggregate import Thresholds, aggregate
 from video_recognition.detect import Detection, FrameResult
-from video_recognition.vision import VisionUnavailableError, apply_vision, needs_vision
+from video_recognition.vision import OllamaVision, VisionUnavailableError, apply_vision, needs_vision
 
 IMAGE = np.zeros((8, 8, 3), dtype=np.uint8)
 
@@ -186,3 +189,36 @@ def test_a_failed_frame_is_never_reused():
     assert out[0].vision is None
     assert out[1].vision.reused_from_s is None  # asked, since there was no answer to reuse
     assert out[2].vision.reused_from_s == 1
+
+
+class FakeChat:
+    """An Ollama client whose model has no structured output (like MLX models)."""
+
+    def __init__(self):
+        self.calls = []
+
+    def chat(self, **kwargs):
+        self.calls.append(kwargs)
+        if "format" in kwargs:
+            raise ollama.ResponseError("structured output is unavailable", 501)
+        text = 'Sure: {"people": 1, "animals": ["Chipmunk", "person"]}'
+        return SimpleNamespace(message=SimpleNamespace(content=text))
+
+
+def test_models_without_structured_output_answer_json_in_the_text():
+    vision = OllamaVision(model="some-mlx-model")
+    vision.client = FakeChat()
+    assert vision.classify(IMAGE) == (1, ["chipmunk"])
+    assert vision.classify(IMAGE) == (1, ["chipmunk"])
+    # it found out once, then stopped asking for structured output
+    assert ["format" in c for c in vision.client.calls] == [True, False, False]
+    assert "JSON object" in vision.client.calls[1]["messages"][0]["content"]
+
+
+def test_an_answer_without_json_is_a_failed_frame():
+    vision = OllamaVision(model="some-mlx-model")
+    vision.client = FakeChat()
+    vision.structured = False
+    vision.client.chat = lambda **kw: SimpleNamespace(message=SimpleNamespace(content="I see a chipmunk"))
+    with pytest.raises(ValueError):
+        vision.classify(IMAGE)

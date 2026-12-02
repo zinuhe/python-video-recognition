@@ -26,7 +26,7 @@
   <p class="muted small">
     White = persona o animal visto claramente {{ job.settings.min_seconds }} s seguidos ·
     1 fotograma cada {{ job.settings.every_s }} s ·
-    {% if job.settings.vision %}dudosos revisados con {{ job.settings.vision_model }}{% if job.settings.motion %}, también lo pequeño que se mueve{% endif %}{% else %}solo YOLO{% endif %}
+    {% if job.settings.vision %}dudosos revisados con {{ job.settings.vision_model }}{% if job.settings.motion %}, y en los descartados lo pequeño que se mueve con {{ job.settings.motion_model or 'el mismo modelo' }}{% endif %}{% else %}solo YOLO{% endif %}
     {% if job.done %}· {{ job.seconds | duration }} de análisis, {{ "%.0f" | format(job.seconds / job.done) }} s por video{% endif %}
     {% if reviewed %}· revisados a mano {{ reviewed }}, corregidos {{ corrected }}{% endif %}
   </p>

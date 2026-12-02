@@ -1,6 +1,7 @@
 """Second stage of the cascade: ask a local vision model (Ollama) about the
 frames YOLO was unsure of."""
 
+import re
 import sys
 import time
 from collections.abc import Iterable, Iterator, Mapping
@@ -20,6 +21,10 @@ from .motion import Box
 # variant: it reasons for hundreds of tokens per frame even with think=False,
 # which makes it 3-5x slower for a one-line JSON answer.
 DEFAULT_MODEL = "qwen3-vl:8b-instruct"
+# Model for the motion crops (second pass over discarded videos). Compared on
+# real clips: it finds more small animals in crops than Qwen, but invents more
+# on whole frames, so it only looks at crops. MLX build: no structured output.
+MOTION_MODEL = "inkling-2-mini:26b-a5b-nvfp4"
 DEFAULT_TIMEOUT_S = 120.0
 # After this many failed frames in a row we assume Ollama is down or stuck.
 MAX_CONSECUTIVE_FAILURES = 3
@@ -42,6 +47,11 @@ PROMPT = (
     "Name each kind of animal once, as a lowercase English singular noun (for example 'dog', 'cat', "
     "'bird'). Use an empty list when there are no animals."
 )
+
+
+# For models without structured output (Ollama answers 501): ask for the JSON
+# in the prompt and read it from the text.
+JSON_HINT = '\nAnswer with only a JSON object like {"people": 0, "animals": ["dog"]}, nothing else.'
 
 
 class _Answer(BaseModel):
@@ -98,6 +108,7 @@ class OllamaVision:
     ):
         self.model = model
         self.max_side = max_side
+        self.structured = True  # until the model says it cannot do it
         # host None → OLLAMA_HOST or localhost:11434. Without a timeout a
         # stuck Ollama request blocks the run forever.
         self.client = ollama.Client(host=host, timeout=timeout_s)
@@ -112,15 +123,32 @@ class OllamaVision:
                 f"model {self.model!r} not available: run ollama pull {self.model}"
             ) from e
 
-    def classify(self, image: np.ndarray) -> tuple[int, list[str]]:
+    def _chat(self, prompt: str, jpeg: bytes, **kwargs) -> str:
         response = self.client.chat(
             model=self.model,
-            messages=[{"role": "user", "content": PROMPT, "images": [_to_jpeg(image, self.max_side)]}],
-            format=_Answer.model_json_schema(),
+            messages=[{"role": "user", "content": prompt, "images": [jpeg]}],
             think=False,
             options={"temperature": 0},
+            **kwargs,
         )
-        answer = _Answer.model_validate_json(response.message.content)
+        return response.message.content
+
+    def classify(self, image: np.ndarray) -> tuple[int, list[str]]:
+        jpeg = _to_jpeg(image, self.max_side)
+        text = None
+        if self.structured:
+            try:
+                text = self._chat(PROMPT, jpeg, format=_Answer.model_json_schema())
+            except ollama.ResponseError as e:
+                if e.status_code != 501:  # 501: "structured output is unavailable"
+                    raise
+                self.structured = False
+        if text is None:
+            found = re.search(r"\{.*\}", self._chat(PROMPT + JSON_HINT, jpeg), re.S)
+            if found is None:
+                raise ValueError("the vision model did not answer with JSON")
+            text = found.group(0)
+        answer = _Answer.model_validate_json(text)
         animals = sorted({a.strip().lower() for a in answer.animals if a.strip()} - {"person", "human"})
         return answer.people, animals
 
@@ -176,6 +204,8 @@ def apply_vision(
     motion: Mapping[float, list[Box]] | None = None,
     thresholds: Thresholds | None = None,
     every_s: float = 1.0,
+    crop_vision: VisionModel | None = None,
+    known: Iterable[VisionCheck] = (),
 ) -> Iterator[FrameResult]:
     """Ask the vision model about doubtful frames; drop images as we go.
 
@@ -189,30 +219,46 @@ def apply_vision(
     full-resolution crops: that is how small animals far from the camera are
     found. Crops are the costly part, so they are checked every other frame
     (the run rule tolerates the gap: sightings at 0, 2, 4 s make a 5 s run),
-    and not at all once the video is already white.
+    and not at all once the video is already white. `crop_vision` asks about
+    crops with another model (default: `vision`).
+
+    `known` are answers from an earlier pass over the same video (same
+    sampling): a doubtful frame with one gets it instead of a new question.
+    The second pass over discarded videos passes `vision=None` with the first
+    pass's answers, so only the crops are asked.
 
     A frame the model fails on stays unchecked (its doubtful labels just do
     not count). Several failures in a row raise VisionUnavailableError.
     """
     asker = _Asker(vision, reuse) if vision is not None else None
+    crop_asker = _Asker(crop_vision, reuse) if crop_vision is not None else asker
+    answered = {_time_key(c.time_s): c for c in known if c.crop is None}
     thresholds = thresholds or Thresholds()
     watch = RunWatch(thresholds, every_s)
     # Largest step between crop checks that still keeps a run unbroken.
     motion_step = every_s + min(every_s, thresholds.max_gap_s)
     next_motion = 0.0
     for frame in frames:
-        if asker is not None and frame.image is not None:
+        if frame.image is not None:
             if needs_vision(frame, high, include_empty):
-                frame.vision = asker.ask(frame.time_s, frame.image, "frame")
+                if (earlier := answered.get(_time_key(frame.time_s))) is not None:
+                    frame.vision = earlier
+                elif asker is not None:
+                    frame.vision = asker.ask(frame.time_s, frame.image, "frame")
             elif (
-                motion
+                crop_asker is not None
+                and motion
                 and not watch.white
                 and not frame.detections
                 and frame.time_s + RUN_TOLERANCE * every_s >= next_motion
                 and (boxes := motion.get(frame.time_s))
             ):
-                frame.vision = asker.ask_crops(frame.time_s, frame.image, boxes)
+                frame.vision = crop_asker.ask_crops(frame.time_s, frame.image, boxes)
                 next_motion = frame.time_s + motion_step
         watch.add(frame, high)
         frame.image = None
         yield frame
+
+
+def _time_key(time_s: float) -> float:
+    return round(time_s, 3)  # frame times are recomputed the same way on every pass

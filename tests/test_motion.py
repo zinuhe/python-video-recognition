@@ -1,7 +1,7 @@
 import numpy as np
 
 from video_recognition.aggregate import RunWatch, Thresholds, aggregate
-from video_recognition.detect import Detection, FrameResult
+from video_recognition.detect import Detection, FrameResult, VisionCheck
 from video_recognition.motion import Box, find_motion
 from video_recognition.vision import apply_vision
 
@@ -114,3 +114,23 @@ def test_run_watch_follows_the_aggregate_rule():
     for t in (9, 11):  # 7, 9, 11: gaps of 1 s are tolerated
         watch.add(FrameResult(float(t), [Detection("dog", 0.9)]), high=0.7)
     assert watch.white
+
+
+def test_second_pass_reuses_first_answers_and_asks_only_crops_to_the_crop_model():
+    images = dict(walk(3))
+    frames = [
+        FrameResult(0.0, [Detection("dog", 0.5)], image=images[0.0]),  # doubtful: answered in pass 1
+        FrameResult(1.0, [], image=images[1.0]),
+        FrameResult(2.0, [Detection("cat", 0.5)], image=images[2.0]),  # doubtful, no earlier answer
+    ]
+    motion = {1.0: [Box(100, 200, 240)]}
+    earlier = [VisionCheck(0.0, 0, ["dog"], 3.1), VisionCheck(1.0, 0, ["mink"], 2.0, crop=(0, 0, 240))]
+    crops = CropVision()
+    out = list(
+        apply_vision(frames, None, high=0.7, motion=motion, crop_vision=crops, known=earlier, every_s=1.0)
+    )
+
+    assert out[0].vision == earlier[0]  # reused, not asked again
+    assert crops.sizes == [(240, 240)]  # only the crop; earlier crop answers are not reused
+    assert out[1].vision.animals == ["chipmunk"]
+    assert out[2].vision is None  # no frame model in the second pass

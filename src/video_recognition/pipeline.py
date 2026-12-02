@@ -6,7 +6,7 @@ from pathlib import Path
 from .aggregate import Thresholds, VideoResult, aggregate
 from .frames import sample_frames, video_info
 from .motion import video_motion
-from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, VisionModel, apply_vision
+from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, MOTION_MODEL, VisionModel, apply_vision
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".3gp"}
 
@@ -24,7 +24,10 @@ class Settings:
     vision_empty: bool = False
     vision_timeout_s: float = DEFAULT_TIMEOUT_S
     vision_reuse: bool = True  # reuse answers for nearly identical frames
-    motion: bool = False  # also check moving regions where YOLO saw nobody (needs vision)
+    # Second pass over discarded videos: moving regions where YOLO saw nobody,
+    # asked to `motion_model` (needs vision). See `recheck_motion`.
+    motion: bool = False
+    motion_model: str = MOTION_MODEL
 
     @property
     def thresholds(self) -> Thresholds:
@@ -46,7 +49,6 @@ def process_video(path: Path, detector, vision: VisionModel | None, settings: Se
     """Raises ValueError for an unreadable video and VisionUnavailableError when
     the vision model keeps failing."""
     info = video_info(path)
-    motion = video_motion(path, settings.every_s) if settings.motion and vision is not None else None
     frames = detector.detect(sample_frames(path, settings.every_s))
     frames = apply_vision(
         frames,
@@ -54,8 +56,33 @@ def process_video(path: Path, detector, vision: VisionModel | None, settings: Se
         settings.high,
         include_empty=settings.vision_empty,
         reuse=settings.vision_reuse,
+        thresholds=settings.thresholds,
+        every_s=settings.every_s,
+    )
+    return aggregate(str(path), info.duration_s, frames, settings.thresholds, every_s=settings.every_s)
+
+
+def recheck_motion(
+    path: Path, detector, crop_vision: VisionModel, settings: Settings, first: VideoResult
+) -> VideoResult:
+    """Second pass over a video the first pass discarded: look for small things
+    that move (`motion.py`) and ask `crop_vision` about them. The first pass's
+    answers for doubtful frames are reused, so the frame model is not needed:
+    a job runs every first pass with one model, then every second pass with
+    the other, and Ollama loads each once (both do not fit in GPU memory)."""
+    info = video_info(path)
+    motion = video_motion(path, settings.every_s)
+    frames = detector.detect(sample_frames(path, settings.every_s))
+    frames = apply_vision(
+        frames,
+        None,
+        settings.high,
+        include_empty=settings.vision_empty,
+        reuse=settings.vision_reuse,
         motion=motion,
         thresholds=settings.thresholds,
         every_s=settings.every_s,
+        crop_vision=crop_vision,
+        known=first.vision_checks,
     )
     return aggregate(str(path), info.duration_s, frames, settings.thresholds, every_s=settings.every_s)
