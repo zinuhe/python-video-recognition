@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, status
 from .deps import DbDep, JobDep, TrashDep, VideoDep, WorkerDep
 from .folders import list_folder
 from .models import FolderListing, JobCreate, JobOut, ReviewIn, TrashIn, TrashOut, VideoDetailOut, VideoOut
-from .services import cancel_job, queue_job, trash_videos
+from .services import cancel_job, queue_job, queue_recheck, trash_videos
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -30,6 +30,15 @@ def read_job(job: JobDep) -> JobOut:
 @router.post("/jobs/{job_id}/cancel")
 def cancel(job: JobDep, db: DbDep) -> JobOut:
     cancel_job(job, db)
+    return JobOut.model_validate(db.job(job.id))
+
+
+@router.post("/jobs/{job_id}/motion")
+def recheck(job: JobDep, db: DbDep, worker: WorkerDep) -> JobOut:
+    """Look for small moving animals in the discarded, unreviewed videos of a
+    finished job (the second pass alone); their rows are updated in place."""
+    if problem := queue_recheck(job, db, worker):
+        raise HTTPException(status.HTTP_409_CONFLICT, problem)
     return JobOut.model_validate(db.job(job.id))
 
 

@@ -30,6 +30,15 @@
     {% if job.done %}· {{ job.seconds | duration }} de análisis, {{ "%.0f" | format(job.seconds / job.done) }} s por video{% endif %}
     {% if reviewed %}· revisados a mano {{ reviewed }}, corregidos {{ corrected }}{% endif %}
   </p>
+  {% if can_recheck %}
+  {# Second pass only: the rows are updated in place, so reviews and trashed videos stay. #}
+  <form method="post" action="/jobs/{{ job.id }}/motion" class="recheck">
+    <button class="secondary-btn">{% if job.recheck %}Seguir buscando{% else %}Buscar{% endif %} animales pequeños
+      en {{ recheck_pending }} descartado{{ "s" if recheck_pending != 1 }}</button>
+    <small class="muted">Con {{ defaults_motion_model }}, unos {{ (recheck_pending * 50) | duration }};
+      no se miran los que ya revisaste a mano.</small>
+  </form>
+  {% endif %}
 </section>
 
 <nav class="tabs" aria-label="Resultados">

@@ -4,7 +4,7 @@ import csv
 import io
 import json
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from send2trash import send2trash
@@ -12,7 +12,7 @@ from send2trash import send2trash
 from ..pipeline import Settings
 from .db import Database
 from .models import Job, JobCreate, JobStatus, Video
-from .worker import Worker
+from .worker import Worker, recheck_candidates
 
 
 def queue_job(request: JobCreate, db: Database, worker: Worker) -> Job:
@@ -33,6 +33,35 @@ def cancel_job(job: Job, db: Database) -> None:
         db.update_job(job.id, status=JobStatus.STOPPED, message="cancelado antes de empezar")
     elif job.status == JobStatus.RUNNING:
         db.update_job(job.id, cancel=1)  # the worker stops after the current video
+
+
+def recheck_problem(job: Job, pending: int) -> str | None:
+    """Why the second pass (small moving animals) cannot be queued for a job
+    that had none, or None if it can; `pending` is how many videos it would
+    look at again."""
+    if job.status.active:
+        return "El análisis todavía está en marcha"
+    if not job.settings.get("vision"):
+        return "Este análisis se hizo sin el modelo de visión, y la búsqueda de animales pequeños lo necesita"
+    if not job.recheck:  # an interrupted second pass can always go on
+        if job.settings.get("motion"):
+            return "En este análisis ya se buscaron animales pequeños"
+        if job.status != JobStatus.DONE:
+            return "El análisis no terminó; lánzalo de nuevo con la casilla marcada"
+    if not pending:
+        return "No quedan descartados sin revisar a mano"
+    return None
+
+
+def queue_recheck(job: Job, db: Database, worker: Worker) -> str | None:
+    """Queue only the second pass over a finished job's discarded videos;
+    returns why it cannot be, or None once it is queued."""
+    if problem := recheck_problem(job, len(recheck_candidates(db.videos(job.id)))):
+        return problem
+    settings = replace(Settings(**job.settings), motion=True, motion_model=Settings().motion_model)
+    db.queue_recheck(job.id, settings.to_dict())
+    worker.notify()
+    return None
 
 
 def reviews_csv(db: Database) -> str:

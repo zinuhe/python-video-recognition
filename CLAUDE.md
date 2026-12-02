@@ -84,6 +84,14 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   the video row in place (`db.update_video`), adds the time to its seconds,
   and shows "animales pequeños i/n" in `current`; worker engines are
   `worker.Engine(process, recheck)` (a plain function means no second pass).
+  A finished job without it can get the second pass alone (job page button,
+  `POST /jobs/{id}/motion`, also under `/api`): `db.queue_recheck` sets
+  `jobs.recheck` and `motion` in its settings and requeues it; the worker then
+  runs `_run_recheck` over `worker.recheck_candidates` (discarded, unreviewed,
+  not trashed, no crop answer yet, so an interrupted one goes on), with the
+  first pass's answers read back from the stored result (`stored_checks`).
+  `services.recheck_problem` says when it is not allowed (no vision, already
+  done, job not finished).
   The MLX build has no structured output (Ollama answers 501): `OllamaVision`
   then asks for the JSON in the prompt (`JSON_HINT`) and reads it from the
   text; it also reasons ~200 hidden tokens per image even with think=False

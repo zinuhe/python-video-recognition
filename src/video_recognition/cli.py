@@ -87,7 +87,7 @@ def second_pass(
     for i, (path, first) in enumerate(discarded, 1):
         start = time.perf_counter()
         try:
-            result = recheck_motion(path, detector, crops, settings, first)
+            result = recheck_motion(path, detector, crops, settings, first.vision_checks)
         except VisionUnavailableError as e:
             print(f"[motion {i}/{len(discarded)}] {path.name}: {e}; stopping", file=sys.stderr)
             report["stopped"] = f"{e} while looking for small animals in {path}"

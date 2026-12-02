@@ -18,7 +18,16 @@ from ..pipeline import Settings
 from .db import Database
 from .deps import DbDep, JobDep, TrashDep, VideoDep, WorkerDep, templates
 from .models import JobCreate, Review
-from .services import TrashResult, cancel_job, queue_job, reviews_csv, trash_videos
+from .services import (
+    TrashResult,
+    cancel_job,
+    queue_job,
+    queue_recheck,
+    recheck_problem,
+    reviews_csv,
+    trash_videos,
+)
+from .worker import recheck_candidates
 
 router = APIRouter(include_in_schema=False)
 
@@ -107,6 +116,7 @@ def job_page(
         name: [v for v in videos if v.tab == name] for name in ("white", "discarded", "errors", "deleted")
     }
     reviewed = [v for v in videos if v.review]
+    pending = len(recheck_candidates(videos))
     return templates.TemplateResponse(
         request,
         "job.html",
@@ -119,6 +129,9 @@ def job_page(
             "corrected": sum(v.corrected for v in reviewed),
             "trashed": trashed,
             "not_trashed": not_trashed,
+            "recheck_pending": pending,
+            "can_recheck": recheck_problem(job, pending) is None,
+            "defaults_motion_model": Settings().motion_model,
         },
     )
 
@@ -127,6 +140,13 @@ def job_page(
 def cancel(job: JobDep, db: DbDep) -> RedirectResponse:
     cancel_job(job, db)
     return redirect(f"/jobs/{job.id}")
+
+
+@router.post("/jobs/{job_id}/motion")
+def recheck(job: JobDep, db: DbDep, worker: WorkerDep) -> RedirectResponse:
+    if problem := queue_recheck(job, db, worker):
+        raise HTTPException(status.HTTP_409_CONFLICT, problem)
+    return redirect(f"/jobs/{job.id}?tab=discarded")
 
 
 @router.get("/videos/{video_id}", response_class=HTMLResponse)

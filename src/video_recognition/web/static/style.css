@@ -84,6 +84,7 @@ button {
 }
 button.secondary { background: transparent; color: var(--bad); border: 1px solid var(--bad); padding: .2rem .7rem; }
 form.inline { display: inline; }
+form.recheck { display: flex; align-items: baseline; gap: .75rem; margin-top: .5rem; }
 
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;

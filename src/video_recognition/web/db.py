@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     current     TEXT,                       -- file name being processed
     message     TEXT,                       -- why it stopped or failed
     cancel      INTEGER NOT NULL DEFAULT 0, -- set by the user, read by the worker
+    recheck     INTEGER NOT NULL DEFAULT 0, -- queued again for the second pass only
     created_at  TEXT NOT NULL,
     finished_at TEXT
 );
@@ -50,7 +51,7 @@ CREATE INDEX IF NOT EXISTS videos_job ON videos(job_id);
 
 # Columns callers may set; anything else is a programming error, and keeping
 # the list explicit means column names in the SQL never come from outside.
-JOB_FIELDS = {"status", "total", "done", "current", "message", "cancel", "finished_at"}
+JOB_FIELDS = {"status", "total", "done", "current", "message", "cancel", "recheck", "finished_at"}
 VIDEO_FIELDS = {"white", "categories", "summary", "start_s", "result", "error", "seconds"}
 FINISHED = {JobStatus.DONE, JobStatus.STOPPED, JobStatus.FAILED}
 SELECT_JOBS = """
@@ -93,6 +94,8 @@ class Database:
             columns = {row["name"] for row in db.execute("PRAGMA table_info(videos)")}
             if "deleted_at" not in columns:  # databases from before trashing existed
                 db.execute("ALTER TABLE videos ADD COLUMN deleted_at TEXT")
+            if "recheck" not in {row["name"] for row in db.execute("PRAGMA table_info(jobs)")}:
+                db.execute("ALTER TABLE jobs ADD COLUMN recheck INTEGER NOT NULL DEFAULT 0")
             db.execute(MIGRATE_REVIEWS)
 
     @contextmanager
@@ -139,6 +142,16 @@ class Database:
         assignments = ", ".join(f"{column} = ?" for column in fields)
         with self._connect() as db:
             db.execute(f"UPDATE jobs SET {assignments} WHERE id = ?", (*fields.values(), job_id))
+
+    def queue_recheck(self, job_id: int, settings: dict[str, Any]) -> None:
+        """Queue a finished job again, to run only the second pass (small
+        moving animals) over its discarded videos, with these settings."""
+        with self._connect() as db:
+            db.execute(
+                "UPDATE jobs SET status = ?, settings = ?, recheck = 1, cancel = 0, message = NULL, "
+                "current = NULL, finished_at = NULL WHERE id = ?",
+                (JobStatus.QUEUED, json.dumps(settings), job_id),
+            )
 
     def mark_interrupted_jobs(self) -> None:
         """Jobs left running by a previous server process will never finish."""

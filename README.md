@@ -104,6 +104,9 @@ videos: the regions that move are cropped at full resolution and sent to a
 second vision model (`--motion-model`, by default `inkling-2-mini:26b-a5b-nvfp4`;
 `ollama pull` it first). It finds those small animals but is much slower, so it
 is off by default.
+In the web UI, a finished scan that ran without it shows a button that runs
+only this second pass over its discarded videos, reusing the answers already
+stored; videos you reviewed by hand are skipped.
 
 ## Output
 

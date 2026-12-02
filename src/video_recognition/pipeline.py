@@ -1,9 +1,11 @@
 """Process one video end to end; shared by the CLI and the web app."""
 
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .aggregate import Thresholds, VideoResult, aggregate
+from .detect import VisionCheck
 from .frames import sample_frames, video_info
 from .motion import video_motion
 from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, MOTION_MODEL, VisionModel, apply_vision
@@ -63,11 +65,11 @@ def process_video(path: Path, detector, vision: VisionModel | None, settings: Se
 
 
 def recheck_motion(
-    path: Path, detector, crop_vision: VisionModel, settings: Settings, first: VideoResult
+    path: Path, detector, crop_vision: VisionModel, settings: Settings, known: Iterable[VisionCheck]
 ) -> VideoResult:
     """Second pass over a video the first pass discarded: look for small things
     that move (`motion.py`) and ask `crop_vision` about them. The first pass's
-    answers for doubtful frames are reused, so the frame model is not needed:
+    answers for doubtful frames (`known`) are reused, so the frame model is not needed:
     a job runs every first pass with one model, then every second pass with
     the other, and Ollama loads each once (both do not fit in GPU memory)."""
     info = video_info(path)
@@ -83,6 +85,6 @@ def recheck_motion(
         thresholds=settings.thresholds,
         every_s=settings.every_s,
         crop_vision=crop_vision,
-        known=first.vision_checks,
+        known=known,
     )
     return aggregate(str(path), info.duration_s, frames, settings.thresholds, every_s=settings.every_s)

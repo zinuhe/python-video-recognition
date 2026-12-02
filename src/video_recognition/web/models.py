@@ -47,6 +47,7 @@ class Job:
     cancel: bool
     created_at: str
     finished_at: str | None
+    recheck: bool = False  # queued again for the second pass only
     white_count: int = 0
     discarded_count: int = 0  # not counting those moved to the Trash
     seconds: float = 0.0  # processing time of the videos done so far
@@ -64,6 +65,7 @@ class Job:
         data["settings"] = json.loads(data["settings"])
         data["status"] = JobStatus(data["status"])
         data["cancel"] = bool(data["cancel"])
+        data["recheck"] = bool(data["recheck"])
         return cls(**data)
 
 

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import cv2
@@ -482,3 +483,95 @@ def test_second_pass_rechecks_only_discarded_videos(tmp_path, folder):
     assert job["status"] == "done" and job["white_count"] == 2
     assert videos["b_empty.mp4"]["white"] is True
     assert len(videos) == 3  # updated in place, not added again
+
+
+def motion_engines(rechecked: list):
+    """Fake engines with a second pass that finds a chipmunk in every video,
+    and records the earlier answers it was given."""
+
+    def engines(settings):
+        def recheck(path: Path, known):
+            rechecked.append((path.name, known))
+            frames = [FrameResult(t, [Detection("chipmunk", 0.9)]) for t in range(8)]
+            return aggregate(str(path), 8, frames, settings.thresholds, every_s=settings.every_s)
+
+        return Engine(fake_engines(settings), recheck if settings.motion else None)
+
+    return engines
+
+
+def test_a_finished_job_can_look_for_small_animals_afterwards(tmp_path, folder):
+    for name in ("d_empty.mp4", "e_empty.mp4", "f_empty.mp4"):
+        write_video(folder / name)
+    rechecked = []
+    with make_client(tmp_path, motion_engines(rechecked)) as client:
+        job_id = launch(client, folder, vision="true")
+        run_jobs(client)
+        db = client.app.state.db
+        ids = {v.name: v.id for v in db.videos(job_id)}
+        # pretend the first pass asked the frame model about one frame of b_empty
+        db.update_video(
+            ids["b_empty.mp4"],
+            result=json.dumps(
+                {"vision_checks": [{"time_s": 2.0, "people": 0, "animals": [], "seconds": 3.0}]}
+            ),
+            seconds=4.0,
+        )
+        client.post(f"/videos/{ids['d_empty.mp4']}/review", data={"value": "discarded"})
+        db.mark_deleted(ids["e_empty.mp4"])
+        page = client.get(f"/jobs/{job_id}").text
+        assert "Buscar animales pequeños" in page and "en 2 descartados" in page  # b and f
+
+        r = client.post(f"/jobs/{job_id}/motion", follow_redirects=False)
+        assert r.status_code == 303
+        run_jobs(client)
+        job = db.job(job_id)
+        videos = {v.name: v for v in db.videos(job_id)}
+        page = client.get(f"/jobs/{job_id}").text
+
+    assert [name for name, _ in rechecked] == ["b_empty.mp4", "f_empty.mp4"]
+    assert rechecked[0][1] == [VisionCheck(2.0, 0, [], 3.0)]  # the stored answers are reused
+    assert job.status == JobStatus.DONE and not job.recheck and job.settings["motion"]
+    assert videos["b_empty.mp4"].white and videos["b_empty.mp4"].seconds == 4.0  # first pass + ~0 s
+    assert videos["d_empty.mp4"].review == "discarded" and not videos["d_empty.mp4"].white
+    assert videos["e_empty.mp4"].deleted_at
+    assert len(videos) == 6  # updated in place
+    assert "Buscar animales pequeños" not in page
+
+
+def test_small_animals_cannot_be_searched_twice_or_without_vision(tmp_path, folder):
+    with make_client(tmp_path, motion_engines([])) as client:
+        no_vision = launch(client, folder)
+        with_motion = launch(client, folder, vision="true", motion="true")
+        queued = launch(client, folder, vision="true")
+        client.app.state.worker.run_next()
+        client.app.state.worker.run_next()
+        for job_id, message in [
+            (no_vision, "sin el modelo de visión"),
+            (with_motion, "ya se buscaron"),
+            (queued, "todavía está en marcha"),
+        ]:
+            assert "Buscar animales pequeños" not in client.get(f"/jobs/{job_id}").text
+            r = client.post(f"/api/jobs/{job_id}/motion")
+            assert r.status_code == 409 and message in r.json()["detail"]
+
+
+def test_an_interrupted_second_pass_goes_on_where_it_stopped(tmp_path, folder):
+    write_video(folder / "d_empty.mp4")
+    rechecked = []
+    with make_client(tmp_path, motion_engines(rechecked)) as client:
+        job_id = launch(client, folder, vision="true")
+        run_jobs(client)
+        db = client.app.state.db
+        ids = {v.name: v.id for v in db.videos(job_id)}
+        # b_empty was already searched (it has a crop answer) when the server stopped
+        crop = {"time_s": 1.0, "people": 0, "animals": [], "seconds": 4.0, "crop": [0, 0, 240]}
+        db.update_video(ids["b_empty.mp4"], result=json.dumps({"vision_checks": [crop]}))
+        db.queue_recheck(job_id, {**db.job(job_id).settings, "motion": True})
+        db.update_job(job_id, status=JobStatus.STOPPED, message="el servidor se reinició")
+        assert "Seguir buscando animales pequeños" in client.get(f"/jobs/{job_id}").text
+
+        r = client.post(f"/api/jobs/{job_id}/motion")
+        assert r.status_code == 200 and r.json()["status"] == "queued"
+        run_jobs(client)
+    assert [name for name, _ in rechecked] == ["d_empty.mp4"]
