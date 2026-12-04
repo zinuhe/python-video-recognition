@@ -152,7 +152,11 @@ plain form POST answered with a 303 redirect, so pages work without JS;
 - Timing: `videos.seconds` is each video's processing time; `SELECT_JOBS`
   sums it into `Job.seconds`, and `Job.eta_s` estimates the time left from the
   average so far (shown on the job page, updated live by `job.js`). The
-  `duration` Jinja filter and its JS twin in `job.js` format it the same way.
+  `duration` Jinja filter and its JS twin in `static/js/format.js` (shared by
+  the page scripts, with the status labels) format it the same way.
+  The home list follows queued/running jobs too: `jobs.js` polls `/api/jobs`
+  and rewrites the cells marked `data-cell` until none is active. Imports of
+  `format.js` are relative, so they do not get `static_url`'s cache busting.
 - `worker.py` — one background thread runs queued jobs one at a time (YOLO
   and the vision model share the GPU). `EngineFactory` builds the per-job
   video processor; tests replace it so they need no YOLO or Ollama. Jobs left

@@ -92,15 +92,17 @@
     </tr></thead>
     <tbody>
     {% for job in jobs %}
+    {# jobs.js keeps queued and running rows up to date: data-cell marks what it rewrites. #}
     <tr data-id="{{ job.id }}" data-total="{{ job.total }}" data-white="{{ job.white_count }}"
-        data-discarded="{{ job.discarded_count }}" data-seconds="{{ job.seconds | round(1) }}">
+        data-discarded="{{ job.discarded_count }}" data-seconds="{{ job.seconds | round(1) }}"
+        data-status="{{ job.status }}">
       <td><a href="/jobs/{{ job.id }}">{{ job.id }}</a></td>
       <td class="folder" title="{{ job.folder }}"><a href="/jobs/{{ job.id }}">{{ job.folder.split('/')[-2:] | join('/') }}</a></td>
-      <td>{{ status_badge(job.status) }}</td>
-      <td>{% if job.status == "done" %}{{ job.total }}{% else %}{{ job.done }}/{{ job.total }}{% endif %}</td>
-      <td>{{ job.white_count }}</td>
-      <td>{{ job.discarded_count }}</td>
-      <td class="muted">{% if job.seconds %}{{ job.seconds | duration }}{% endif %}</td>
+      <td data-cell="status">{{ status_badge(job.status) }}</td>
+      <td data-cell="count">{% if job.status == "done" %}{{ job.total }}{% else %}{{ job.done }}/{{ job.total }}{% endif %}</td>
+      <td data-cell="white">{{ job.white_count }}</td>
+      <td data-cell="discarded">{{ job.discarded_count }}</td>
+      <td class="muted" data-cell="seconds">{% if job.seconds %}{{ job.seconds | duration }}{% endif %}</td>
       <td class="muted">{{ job.created_at | short_datetime }}</td>
     </tr>
     {% endfor %}
