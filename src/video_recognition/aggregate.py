@@ -48,6 +48,12 @@ class CategoryRun:
     longest_run_start_s: float | None
 
 
+# Per-category state of a sampled frame, in `VideoResult.timeline`.
+SEEN = 1  # detected, but not confirmed (doubtful, and the vision model did not see it)
+CONFIRMED = 2  # counts towards the run: YOLO sure, or the vision model saw it
+TIMELINE_CATEGORIES = ("person", "animal")
+
+
 @dataclass
 class VideoResult:
     video: str
@@ -59,6 +65,9 @@ class VideoResult:
     doubtful_frames_s: list[float] = field(default_factory=list)
     vision_checks: list[VisionCheck] = field(default_factory=list)
     candidates: dict[str, LabelStats] = field(default_factory=dict)  # every other label seen
+    # Frames where anything was detected: (time, person state, animal state),
+    # each state 0, SEEN or CONFIRMED. Drawn as dots under each video.
+    timeline: list[tuple[float, int, int]] = field(default_factory=list)
 
     @property
     def white(self) -> bool:
@@ -106,6 +115,7 @@ def aggregate(
     category_times: dict[str, list[float]] = {}
     doubtful: list[float] = []
     checks: list[VisionCheck] = []
+    timeline: list[tuple[float, int, int]] = []
     sampled = 0
 
     for frame in frames:
@@ -131,8 +141,16 @@ def aggregate(
             if s.first_seen_s is None:
                 s.first_seen_s = frame.time_s
             label_times.setdefault(label, []).append(frame.time_s)
-        for category in {label_category(label) for label in confirmed}:
+        confirmed_categories = {label_category(label) for label in confirmed}
+        for category in confirmed_categories:
             category_times.setdefault(category, []).append(frame.time_s)
+        seen_categories = {label_category(label) for label in best}
+        states = tuple(
+            CONFIRMED if c in confirmed_categories else SEEN if c in seen_categories else 0
+            for c in TIMELINE_CATEGORIES
+        )
+        if any(states):
+            timeline.append((frame.time_s, *states))
 
     for label, times in label_times.items():
         stats[label].longest_run_s, _ = longest_run(times, every_s, thresholds.max_gap_s)
@@ -157,6 +175,7 @@ def aggregate(
         doubtful_frames_s=doubtful,
         vision_checks=checks,
         candidates=candidates,
+        timeline=timeline,
     )
 
 

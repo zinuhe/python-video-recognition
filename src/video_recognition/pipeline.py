@@ -88,3 +88,18 @@ def recheck_motion(
         known=known,
     )
     return aggregate(str(path), info.duration_s, frames, settings.thresholds, every_s=settings.every_s)
+
+
+def rebuild_timeline(
+    path: Path, detector, settings: Settings, checks: Iterable[VisionCheck]
+) -> list[tuple[float, int, int]]:
+    """The timeline of a video analyzed before timelines were stored: YOLO
+    again, plus the vision answers saved then (whole frames and crops), so
+    no vision model is needed."""
+    answers = {round(c.time_s, 3): c for c in checks}
+    frames = []
+    for frame in detector.detect(sample_frames(path, settings.every_s)):
+        frame.image = None  # only the detections are needed
+        frame.vision = answers.get(round(frame.time_s, 3))
+        frames.append(frame)
+    return aggregate(str(path), 0, frames, settings.thresholds, every_s=settings.every_s).timeline

@@ -150,7 +150,9 @@ def recheck(job: JobDep, db: DbDep, worker: WorkerDep) -> RedirectResponse:
 
 
 @router.get("/videos/{video_id}", response_class=HTMLResponse)
-def video_page(request: Request, video: VideoDep, db: DbDep) -> HTMLResponse:
+def video_page(request: Request, video: VideoDep, db: DbDep, t: float | None = None) -> HTMLResponse:
+    """`t` starts the player there (a dot of the detection bar), instead of
+    where the interesting part starts."""
     # Step through the videos still on disk, plus this one if it was trashed.
     ids = [v.id for v in db.videos(video.job_id) if not v.deleted_at or v.id == video.id]
     i = ids.index(video.id)
@@ -159,6 +161,7 @@ def video_page(request: Request, video: VideoDep, db: DbDep) -> HTMLResponse:
         "video.html",
         {
             "video": video,
+            "start_s": t if t is not None and t >= 0 else video.start_s,
             "job": db.job(video.job_id),
             "prev_id": ids[i - 1] if i > 0 else None,
             "next_id": ids[i + 1] if i + 1 < len(ids) else None,

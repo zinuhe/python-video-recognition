@@ -36,7 +36,7 @@
 <p class="flash" role="status">Movido a la papelera el {{ video.deleted_at | short_datetime }}.
   Se puede recuperar desde la Papelera del Finder.</p>
 {% elif not video.error %}
-<video id="player" controls preload="metadata" src="/videos/{{ video.id }}/file#t={{ video.start_s }}"></video>
+<video id="player" controls preload="metadata" src="/videos/{{ video.id }}/file#t={{ start_s }}"></video>
 <p class="muted small">Atajos: <kbd>←</kbd> <kbd>→</kbd> anterior/siguiente · <kbd>1</kbd> sí hay ·
   <kbd>2</kbd> no hay · <kbd>espacio</kbd> reproducir</p>
 {% endif %}

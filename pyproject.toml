@@ -18,6 +18,7 @@ dependencies = [
 [project.scripts]
 video-recognition = "video_recognition.cli:main"
 video-recognition-web = "video_recognition.web.launcher:main"
+video-recognition-backfill = "video_recognition.web.backfill:main"
 
 [dependency-groups]
 dev = [

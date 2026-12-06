@@ -135,3 +135,21 @@ def test_a_real_four_and_a_half_seconds_is_still_not_enough():
     frames = [frame(t, ("dog", 0.9)) for t in (0.0, 1.0, 2.0, 3.5)]
     r = aggregate("v.mp4", 5, frames)
     assert not r.white
+
+
+# --- timeline ----------------------------------------------------------------
+
+
+def test_timeline_marks_each_category_per_frame():
+    frames = [
+        frame(0),  # nothing: left out
+        frame(1, ("person", 0.9)),  # sure person
+        frame(2, ("dog", 0.5)),  # doubtful dog, nobody checked it
+        frame(3, ("dog", 0.5), ("person", 0.4)),
+        frame(4),
+    ]
+    frames[3].vision = VisionCheck(3, 0, ["dog"], 1.0)  # the model saw the dog, not the person
+    frames[4].vision = VisionCheck(4, 0, ["chipmunk"], 1.0, crop=(0, 0, 240))  # a small animal
+    r = aggregate("v.mp4", 5, frames, Thresholds())
+    assert r.timeline == [(1, 2, 0), (2, 0, 1), (3, 1, 2), (4, 0, 2)]
+    assert r.to_dict()["timeline"][0] == (1, 2, 0)

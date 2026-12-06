@@ -185,6 +185,14 @@ table.jobs .sort-header:hover, table.jobs th[aria-sort] { color: var(--text); }
   font-size: .75rem; padding: .05rem .35rem; border-radius: 4px;
 }
 .tile .meta { padding: .55rem .7rem 0; flex: 1; }
+/* detection_bar: one dot per frame with a detection, people above, animals below */
+.dots { padding: .35rem .7rem 0; }
+.dots svg { display: block; overflow: visible; }
+.dots line { stroke: var(--line); stroke-width: 2; }
+.dots .confirmed, .dot.confirmed { fill: var(--ok); background: var(--ok); }
+.dots .seen, .dot.seen { fill: var(--muted); background: var(--muted); }
+.dots a:hover circle { stroke: var(--text); stroke-width: 1.5; }
+.dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; vertical-align: .05rem; }
 .tile .name { font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
 .tile .summary { margin: .2rem 0 0; font-size: .85rem; color: var(--muted); }
 .review { display: flex; gap: .4rem; padding: .55rem .7rem .7rem; }

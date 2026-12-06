@@ -20,6 +20,11 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   a scan in progress, which shows as `stopped`). The user runs it as `videos-up` (in `~/.bash_aliases`). They do
   not want it as a launchd/background service. The preview config passes
   `--no-browser`.
+- `uv run video-recognition-backfill [--data-dir data]` — adds the detection
+  timeline to results stored before it existed (`web/backfill.py`): YOLO only,
+  reusing the stored vision answers (`pipeline.rebuild_timeline`), no Ollama,
+  ~0.4 s per video; skips filled videos and active jobs. Checked on 330 real
+  videos: confirmed frames per category equal the stored `category_runs`.
 - `uv run ruff format . && uv run ruff check .` — format and lint (must pass)
 - `uv run pytest` — tests (no YOLO or Ollama needed: synthetic videos and a
   fake vision model)
@@ -41,6 +46,9 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   the vision model name the same animal differently). Run lengths allow a
   small tolerance because stream timestamps jitter by a frame.
   The JSON report has `white`, `discarded` and `errors` lists.
+  `VideoResult.timeline` keeps every frame with a detection as
+  `(time, person, animal)`, each state 0, `SEEN` (detected, not confirmed) or
+  `CONFIRMED`; the web draws it as dots.
 - `vision.py` — the cascade's second stage. `apply_vision` sends doubtful
   frames to Ollama (structured JSON output validated with Pydantic) and drops
   each frame's image afterwards, so memory stays flat on long videos. Any
@@ -176,6 +184,10 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   dataclasses. `update_job`/`add_video` only accept whitelisted columns.
   Video files are served only by id (paths the worker stored), with range
   requests so the player can seek.
+- Detection bar: `macros.detection_bar` draws `result.timeline` under each
+  tile as an inline SVG, server-side (people lane above, animals below; green
+  confirmed, gray seen). Each dot links to `/videos/{id}?t=…`, which starts
+  the player there instead of `start_s`. No bar for results without a timeline.
 - Templates: `macros.html` holds `review_buttons` and `status_badge`; keep
   accessibility attributes (`aria-pressed`, `aria-current`, labels) intact.
 - Runtime data (`app.db`, `thumbs/`) lives in `VIDEO_RECOGNITION_DATA_DIR`

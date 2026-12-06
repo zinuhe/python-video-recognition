@@ -189,6 +189,15 @@ class Database:
             rows = db.execute("SELECT * FROM videos WHERE job_id = ? ORDER BY name", (job_id,)).fetchall()
         return [Video.from_row(r) for r in rows]
 
+    def videos_without_timeline(self) -> list[Video]:
+        """Videos on disk whose result predates `VideoResult.timeline`."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT * FROM videos WHERE result IS NOT NULL AND error IS NULL AND deleted_at IS NULL "
+                "AND json_type(result, '$.timeline') IS NULL ORDER BY job_id, name"
+            ).fetchall()
+        return [Video.from_row(r) for r in rows]
+
     def analyzed_paths(self) -> set[str]:
         """Paths of every video processed by any job (to mark folders as done)."""
         with self._connect() as db:

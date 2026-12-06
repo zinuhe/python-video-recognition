@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import review_buttons, review_note, status_badge, trash_button %}
+{% from "macros.html" import detection_bar, review_buttons, review_note, status_badge, trash_button %}
 {% block title %}Análisis #{{ job.id }}{% endblock %}
 {% block scripts %}
 <script type="module" src="{{ static_url('js/job.js') }}"></script>
@@ -75,6 +75,9 @@
     </button>
   </form>
   {% endif %}
+  <p class="muted small">Bajo cada video, su duración: arriba personas, abajo animales;
+    <span class="dot confirmed"></span> confirmado, <span class="dot seen"></span> visto pero dudoso.
+    Un punto abre el video en ese segundo.</p>
   <ul class="grid">
     {% for video in groups[tab] %}
     <li class="tile" {% if video.review %}data-review="{{ video.review }}"{% endif %}>
@@ -88,6 +91,7 @@
         <img src="/thumbs/{{ video.id }}.jpg" alt="" loading="lazy" width="480" height="270">
         <span class="at">{{ video.start_s | clock }}</span>
       </a>
+      {{ detection_bar(video) }}
       <div class="meta">
         <a href="/videos/{{ video.id }}" class="name">{{ video.name }}</a>
         <p class="summary">{{ video.summary }}{% if trashing %} · {{ sizes[video.id] | filesizeformat }}{% endif %}</p>

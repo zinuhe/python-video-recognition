@@ -575,3 +575,23 @@ def test_an_interrupted_second_pass_goes_on_where_it_stopped(tmp_path, folder):
         assert r.status_code == 200 and r.json()["status"] == "queued"
         run_jobs(client)
     assert [name for name, _ in rechecked] == ["d_empty.mp4"]
+
+
+def test_tiles_show_a_dot_per_detection_and_open_the_video_there(client, folder):
+    job_id = launch(client, folder)
+    run_jobs(client)
+    db = client.app.state.db
+    dog = next(v for v in db.videos(job_id) if v.name == "a_dog.mp4")
+    assert len(dog.result["timeline"]) == 8  # the dog is seen in all 8 frames
+
+    page = client.get(f"/jobs/{job_id}").text
+    assert page.count(f'href="/videos/{dog.id}?t=') == 8
+    assert 'class="confirmed"' in page and "animal · 0:03" in page
+
+    # results stored before timelines existed show no bar
+    db.update_video(dog.id, result=json.dumps({k: x for k, x in dog.result.items() if k != "timeline"}))
+    assert f'href="/videos/{dog.id}?t=' not in client.get(f"/jobs/{job_id}").text
+
+    player = client.get(f"/videos/{dog.id}?t=3.0").text
+    assert f"/videos/{dog.id}/file#t=3.0" in player
+    assert f"/videos/{dog.id}/file#t={dog.start_s}" in client.get(f"/videos/{dog.id}").text

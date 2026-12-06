@@ -33,3 +33,27 @@
   <button class="icon danger" title="Mover a la papelera" aria-label="Mover {{ video.name }} a la papelera">🗑{% if label %} Mover a la papelera{% endif %}</button>
 </form>
 {%- endmacro %}
+
+
+{# Two lanes under a video, people above and animals below: a dot for each
+   sampled frame with a detection (green: confirmed, gray: seen but not
+   confirmed). A dot opens the video at that second. Results stored before
+   timelines existed have none, so they show no bar. #}
+{% macro detection_bar(video) -%}
+{% set result = video.result %}
+{% if result and result.timeline is defined %}
+{% set duration = result.duration_s or 1 %}
+<div class="dots" aria-hidden="true">
+  <svg width="100%" height="24">
+    <line x1="0" x2="100%" y1="7" y2="7"/><line x1="0" x2="100%" y1="18" y2="18"/>
+    {% for t, person, animal in result.timeline %}
+    {% for state, y, what in [(person, 7, "persona"), (animal, 18, "animal")] if state %}
+    <a href="/videos/{{ video.id }}?t={{ t }}" tabindex="-1"><circle class="{{ 'confirmed' if state == 2 else 'seen' }}"
+      cx="{{ [100 * t / duration, 100] | min | round(2) }}%" cy="{{ y }}" r="{{ 3 if state == 2 else 2 }}"><title>{{ what }}
+      {{- '' if state == 2 else ' dudoso' }} · {{ t | clock }}</title></circle></a>
+    {% endfor %}
+    {% endfor %}
+  </svg>
+</div>
+{% endif %}
+{%- endmacro %}
