@@ -589,12 +589,17 @@ def test_tiles_show_where_things_were_seen_and_open_the_video_there(client, fold
     assert f'href="/videos/{dog.id}?t=0' in page
     assert '<line class="animal confirmed"' in page and "animal · 0:00\u20130:07" in page  # en dash
 
+    # the video page has the same bar under the player, and it seeks the player
+    detail = client.get(f"/videos/{dog.id}").text
+    assert 'data-seek="0' in detail and "data-playhead" in detail and 'class="legend' in detail
+
     # results stored before timelines existed show no bar
     db.update_video(dog.id, result=json.dumps({k: x for k, x in dog.result.items() if k != "timeline"}))
     assert f'href="/videos/{dog.id}?t=' not in client.get(f"/jobs/{job_id}").text
 
     player = client.get(f"/videos/{dog.id}?t=3.0").text
     assert f"/videos/{dog.id}/file#t=3.0" in player
+    assert "data-playhead" not in player  # no timeline, no bar on the video page either
     assert f"/videos/{dog.id}/file#t={dog.start_s}" in client.get(f"/videos/{dog.id}").text
 
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import detection_bar, review_buttons, review_note, status_badge, trash_button %}
+{% from "macros.html" import detection_bar, detection_legend, review_buttons, review_note, status_badge, trash_button %}
 {% block title %}Análisis #{{ job.id }}{% endblock %}
 {% block scripts %}
 <script type="module" src="{{ static_url('js/job.js') }}"></script>
@@ -75,13 +75,8 @@
     </button>
   </form>
   {% endif %}
-  <p class="legend small">
-    <span><span class="dot person confirmed"></span> Persona</span>
-    <span><span class="dot animal confirmed"></span> Animal</span>
-    <span><span class="dot person seen"></span><span class="dot animal seen"></span> Dudoso (no cuenta)</span>
-    <span class="muted">La barra bajo cada video es su duración: arriba personas, abajo animales.
-      Fotogramas seguidos forman una línea; un punto o una línea abre el video donde empieza.</span>
-  </p>
+  {{ detection_legend("La barra bajo cada video es su duración: arriba personas, abajo animales. "
+    ~ "Fotogramas seguidos forman una línea; un punto o una línea abre el video donde empieza.") }}
   <ul class="grid">
     {% for video in groups[tab] %}
     <li class="tile" {% if video.review %}data-review="{{ video.review }}"{% endif %}>

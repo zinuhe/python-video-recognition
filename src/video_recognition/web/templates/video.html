@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import review_buttons, review_note, trash_button %}
+{% from "macros.html" import detection_bar, detection_legend, review_buttons, review_note, trash_button %}
 {% block title %}{{ video.name }}{% endblock %}
 {% block scripts %}
 <script type="module" src="{{ static_url('js/video.js') }}"></script>
@@ -37,6 +37,15 @@
   Se puede recuperar desde la Papelera del Finder.</p>
 {% elif not video.error %}
 <video id="player" controls preload="metadata" src="/videos/{{ video.id }}/file#t={{ start_s }}"></video>
+{% if video.result and video.result.timeline is defined %}
+{# The detection bar under the player; video.js seeks from it and moves the playhead. #}
+<div class="player-bar">
+  {{ detection_bar(video, job.settings.every_s, seek=true) }}
+  <span class="playhead" data-playhead hidden></span>
+</div>
+{{ detection_legend("La barra es la duración del video: arriba personas, abajo animales. "
+  ~ "Un punto o una línea lleva el video a ese momento.") }}
+{% endif %}
 <p class="muted small">Atajos: <kbd>←</kbd> <kbd>→</kbd> anterior/siguiente · <kbd>1</kbd> sí hay ·
   <kbd>2</kbd> no hay · <kbd>espacio</kbd> reproducir</p>
 {% endif %}

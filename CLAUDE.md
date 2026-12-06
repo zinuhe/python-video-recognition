@@ -189,8 +189,11 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   animals below in `--animal` green; filled confirmed, hollow seen; frames
   next to each other in the same state join into one line, via the
   `lane_segments` filter in `deps.py`; the `.legend` above the grid names the
-  colors). Each dot links to `/videos/{id}?t=…`, which starts
-  the player there instead of `start_s`. No bar for results without a timeline.
+  colors; `detection_legend` is the macro). Each dot links to
+  `/videos/{id}?t=…`, which starts the player there instead of `start_s`. The
+  video page shows the same bar under the player with `seek=true`: its links
+  carry `data-seek`, so `video.js` seeks instead of reloading, and moves a
+  playhead over the bar. No bar for results without a timeline.
 - Templates: `macros.html` holds `review_buttons` and `status_badge`; keep
   accessibility attributes (`aria-pressed`, `aria-current`, labels) intact.
 - Runtime data (`app.db`, `thumbs/`) lives in `VIDEO_RECOGNITION_DATA_DIR`

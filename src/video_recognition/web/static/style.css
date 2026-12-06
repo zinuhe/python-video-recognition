@@ -204,6 +204,12 @@ table.jobs .sort-header:hover, table.jobs th[aria-sort] { color: var(--text); }
 .dots line.seen { stroke: var(--lane); stroke-width: 4.4; }
 .dots line.hole { stroke: var(--card); stroke-width: 1.8; }
 .dots a:hover > * { opacity: .7; }
+.player-bar { position: relative; margin: .2rem 0 .4rem; }
+.player-bar .dots { padding: .3rem 0 0; }
+.player-bar .playhead {
+  position: absolute; top: 0; bottom: -.2rem; width: 2px; margin-left: -1px;
+  background: var(--text); opacity: .6; pointer-events: none;
+}
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.1rem; margin: 0 0 .8rem; }
 .legend > span { display: inline-flex; align-items: center; gap: .3rem; }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; }

@@ -39,9 +39,11 @@
    below, drawn from `result.timeline` (frames with a detection): filled when
    confirmed, hollow when seen but not confirmed. Frames next to each other in
    the same state join into one line (`lane_segments`); a lone frame is a dot.
-   The job page names the colors above the grid. A dot or line opens the video
-   where it starts. Results stored before timelines existed show no bar. #}
-{% macro detection_bar(video, every_s) -%}
+   `detection_legend` names the colors. A dot or line opens the video where it
+   starts; with `seek` (the video page) it carries data-seek, and video.js
+   moves the player there instead. Results stored before timelines existed
+   show no bar. #}
+{% macro detection_bar(video, every_s, seek=false) -%}
 {% set result = video.result %}
 {% if result and result.timeline is defined %}
 {% set duration = result.duration_s or 1 %}
@@ -54,7 +56,8 @@
     {% set x1 = [100 * seg.start / duration, 100] | min | round(2) %}
     {% set x2 = [100 * seg.end / duration, 100] | min | round(2) %}
     {% set kind = "confirmed" if seg.state == 2 else "seen" %}
-    <a href="/videos/{{ video.id }}?t={{ seg.start }}" tabindex="-1"><title>{{ what }}
+    <a href="/videos/{{ video.id }}?t={{ seg.start }}" tabindex="-1"
+       {%- if seek %} data-seek="{{ seg.start }}"{% endif %}><title>{{ what }}
       {{- "" if seg.state == 2 else " dudoso" }} · {{ seg.start | clock }}
       {%- if seg.end > seg.start %}–{{ seg.end | clock }}{% endif %}</title>
       {%- if seg.end > seg.start %}
@@ -68,4 +71,15 @@
   </svg>
 </div>
 {% endif %}
+{%- endmacro %}
+
+
+{# What the detection bar's colors mean; `note` says where the bar is. #}
+{% macro detection_legend(note) -%}
+<p class="legend small">
+  <span><span class="dot person confirmed"></span> Persona</span>
+  <span><span class="dot animal confirmed"></span> Animal</span>
+  <span><span class="dot person seen"></span><span class="dot animal seen"></span> Dudoso (no cuenta)</span>
+  <span class="muted">{{ note }}</span>
+</p>
 {%- endmacro %}
