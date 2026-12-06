@@ -4,6 +4,7 @@
 {% block scripts %}
 <script type="module" src="{{ static_url('js/job.js') }}"></script>
 <script type="module" src="{{ static_url('js/trash.js') }}"></script>
+<script type="module" src="{{ static_url('js/preview.js') }}"></script>
 {% endblock %}
 {% block content %}
 <section class="card job-head">
@@ -86,7 +87,8 @@
                data-size="{{ sizes[video.id] }}" aria-label="Marcar {{ video.name }} para borrar">
       </label>
       {% endif %}
-      <a href="/videos/{{ video.id }}" class="thumb" aria-label="Abrir {{ video.name }}">
+      <a href="/videos/{{ video.id }}" class="thumb" aria-label="Abrir {{ video.name }}"
+         data-preview="/videos/{{ video.id }}/file" data-start="{{ video.start_s }}">
         <img src="/thumbs/{{ video.id }}.jpg" alt="" loading="lazy" width="480" height="270">
         <span class="at">{{ video.start_s | clock }}</span>
       </a>

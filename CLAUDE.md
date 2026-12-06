@@ -194,6 +194,17 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   video page shows the same bar under the player with `seek=true`: its links
   carry `data-seek`, so `video.js` seeks instead of reloading, and moves a
   playhead over the bar. No bar for results without a timeline.
+- Hover preview: `preview.js` (job page) plays the clip muted over the
+  thumbnail from `data-start` after 300 ms, one at a time, looping that part,
+  and unloads it on mouseleave.
+- `stats.py` + `/stats` ("Estadísticas" in the nav): over `db.latest_videos()`
+  (each path once, newest job). Camera and hour come from Blink's file name
+  `HH-MM-SS_<Camera>_NNN.mp4`, the day from the `YY-MM-DD` folder
+  (`parse_clip`). A video counts when its final verdict is white; species are
+  its `result.labels` ("sin especie" for a white review with none). Shows
+  totals, a species x hour heatmap (top 10, scaled per row, server-rendered
+  table with `color-mix`), a species table per camera and per-month bars;
+  `?camera=` filters.
 - Templates: `macros.html` holds `review_buttons` and `status_badge`; keep
   accessibility attributes (`aria-pressed`, `aria-current`, labels) intact.
 - Runtime data (`app.db`, `thumbs/`) lives in `VIDEO_RECOGNITION_DATA_DIR`

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Estadísticas{% endblock %}
+{% block content %}
+{% set MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"] %}
+{% macro species_name(name) %}{{ "persona" if name == "person" else name }}{% endmacro %}
+{% macro month_name(ym) %}{{ MONTHS[ym[5:7] | int - 1] }} {{ ym[:4] }}{% endmacro %}
+<section class="card stats-head">
+  <h1>Estadísticas</h1>
+  <p class="muted small">Todos los videos analizados, cada archivo una vez. Un video cuenta como visto si su
+    veredicto final es White (tu revisión manda); la cámara y la hora salen del nombre del archivo, y el mes,
+    de la carpeta del día.</p>
+  <nav class="filters" aria-label="Cámara">
+    <a href="/stats" {% if not stats.camera %}aria-current="page"{% endif %}>Todas</a>
+    {% for camera, count in stats.cameras %}
+    <a href="/stats?camera={{ camera | urlencode }}" {% if stats.camera == camera %}aria-current="page"{% endif %}>
+      {{- camera }} <span class="muted">{{ count }}</span></a>
+    {% endfor %}
+  </nav>
+  <div class="metrics">
+    <div><span>Videos analizados</span><b>{{ stats.analyzed }}</b></div>
+    <div><span>Con persona o animal</span><b>{{ stats.white }}</b>
+      <small class="muted">{{ "%.0f" | format(100 * stats.white_share) }} %</small></div>
+    <div><span>Especies</span><b>{{ stats.species | rejectattr("name", "equalto", "sin especie") | list | length }}</b></div>
+  </div>
+</section>
+
+{% if not stats.species %}
+<p class="muted">Todavía no hay videos con personas o animales{% if stats.camera %} en esta cámara{% endif %}.</p>
+{% else %}
+<section class="card" aria-labelledby="hours-title">
+  <h2 id="hours-title">¿A qué hora aparece cada uno?</h2>
+  <p class="muted small">Videos por hora del día. Cada fila tiene su propia escala: el tono más fuerte es la hora en
+    que más aparece. Las {{ stats.heatmap | length }} especies más vistas.</p>
+  <table class="heatmap">
+    <thead><tr><th scope="col"><span class="visually-hidden">Especie</span></th>
+      {% for hour in range(24) %}<th scope="col">{{ hour }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in stats.heatmap %}
+      {% set top = row.by_hour | max %}
+      <tr class="{{ 'person' if row.name == 'person' else 'animal' }}">
+        <th scope="row">{{ species_name(row.name) }}</th>
+        {% for count in row.by_hour %}
+        <td {% if count %}style="--v: {{ (count / top) | round(2) }}"
+            title="{{ species_name(row.name) }} · {{ loop.index0 }}:00–{{ loop.index0 }}:59 · {{ count }} video{{ 's' if count != 1 }}"{% endif %}>
+          {%- if count %}{{ count }}{% endif %}</td>
+        {% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card" aria-labelledby="species-title">
+  <h2 id="species-title">Especies</h2>
+  <table class="labels species-stats">
+    <thead><tr>
+      <th scope="col">Especie</th><th scope="col">Videos</th>
+      {% if not stats.camera %}{% for camera, _ in stats.cameras %}<th scope="col">{{ camera }}</th>{% endfor %}{% endif %}
+      <th scope="col">Hora más frecuente</th><th scope="col">Primera vez</th><th scope="col">Última vez</th>
+    </tr></thead>
+    <tbody>
+    {% for row in stats.species %}
+      <tr>
+        <th scope="row">{{ species_name(row.name) }}</th>
+        <td>{{ row.videos }}</td>
+        {% if not stats.camera %}{% for camera, _ in stats.cameras %}<td class="muted">{{ row.by_camera[camera] or "" }}</td>{% endfor %}{% endif %}
+        <td>{% if row.peak_hour is not none %}{{ row.peak_hour }}:00–{{ row.peak_hour }}:59{% endif %}</td>
+        <td>{{ row.first or "" }}</td>
+        <td>{% if row.last %}<a href="/videos/{{ row.last_video_id }}">{{ row.last }}</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if stats.months %}
+<section class="card" aria-labelledby="months-title">
+  <h2 id="months-title">Por mes</h2>
+  <p class="muted small">Videos analizados de cada mes y, en color, cuántos tenían una persona o un animal.</p>
+  <ul class="months">
+    {% for month, white, analyzed in stats.months %}
+    <li>
+      <span class="month">{{ month_name(month) }}</span>
+      <span class="bar" style="--all: {{ (100 * analyzed / stats.busiest_month) | round(1) }}%; --white: {{ (100 * white / stats.busiest_month) | round(1) }}%"
+            title="{{ white }} de {{ analyzed }} con persona o animal"></span>
+      <span class="muted">{{ white }} de {{ analyzed }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

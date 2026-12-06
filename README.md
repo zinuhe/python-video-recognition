@@ -51,6 +51,10 @@ answer reused, which saves about a third of its calls on typical camera clips.
   only doubtful); frames in a row join into a line. The same bar sits under
   the player on each video's page, where a click jumps to that moment. A dot
   opens the player at that second.
+- **Hover preview**: resting the mouse on a thumbnail plays the clip, muted,
+  from the moment of detection.
+- **Statistics** page: which species appear, on which camera, at what time of
+  day (a heatmap) and how many per month, from Blink's file and folder names.
 - **Manual review**: give your own verdict on any video (it overrides the
   automatic one) and export the reviews as CSV, to measure accuracy and tune
   the thresholds.

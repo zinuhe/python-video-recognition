@@ -184,8 +184,13 @@ table.jobs .sort-header:hover, table.jobs th[aria-sort] { color: var(--text); }
 .thumb { position: relative; display: block; aspect-ratio: 16 / 9; background: #000; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .thumb img.missing { visibility: hidden; }
+/* preview.js: the clip plays over the thumbnail while the mouse is on it */
+.thumb video.preview {
+  position: absolute; inset: 0; width: 100%; height: 100%; max-height: none;
+  object-fit: cover; border-radius: 0; pointer-events: none;
+}
 .thumb .at {
-  position: absolute; right: .4rem; bottom: .4rem; background: rgba(0,0,0,.65); color: #fff;
+  position: absolute; z-index: 1; right: .4rem; bottom: .4rem; background: rgba(0,0,0,.65); color: #fff;
   font-size: .75rem; padding: .05rem .35rem; border-radius: 4px;
 }
 .tile .meta { padding: .55rem .7rem 0; flex: 1; }
@@ -269,3 +274,28 @@ table.labels tbody th { text-align: left; }
 table.labels td, table.labels th { padding: .3rem .4rem; border-bottom: 1px solid var(--line); }
 ul.checks { list-style: none; padding: 0; margin: 0; columns: 2; font-size: .9rem; }
 ul.checks li { break-inside: avoid; padding: .1rem 0; }
+
+/* statistics page */
+.stats-head h1 { margin-top: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0 1rem; }
+.filters a { border: 1px solid var(--line); border-radius: 999px; padding: .15rem .7rem; font-size: .85rem; }
+.filters a[aria-current="page"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.filters a[aria-current="page"] .muted { color: inherit; opacity: .8; }
+.metrics { display: flex; gap: 1rem; flex-wrap: wrap; }
+.metrics > div { background: var(--bg); border-radius: 8px; padding: .6rem 1rem; min-width: 11rem; }
+.metrics span { display: block; color: var(--muted); font-size: .8rem; }
+.metrics b { font-size: 1.5rem; margin-right: .3rem; }
+.heatmap { border-collapse: separate; border-spacing: 2px; width: 100%; table-layout: fixed; font-size: .75rem; }
+.heatmap thead th { color: var(--muted); font-weight: 400; text-align: center; }
+.heatmap thead th:first-child, .heatmap tbody th { width: 7rem; }
+.heatmap tbody th { text-align: left; font-weight: 600; font-size: .85rem; overflow-wrap: anywhere; }
+.heatmap .person { --lane: var(--person); }
+.heatmap .animal { --lane: var(--animal); }
+.heatmap td { height: 1.7rem; text-align: center; border-radius: 4px; background: var(--bg); color: var(--text); }
+.heatmap td[style] { background: color-mix(in srgb, var(--lane) calc(15% + var(--v) * 85%), var(--bg)); }
+.months { list-style: none; padding: 0; margin: 0; display: grid; gap: .3rem; }
+.months li { display: grid; grid-template-columns: 5.5rem 1fr 6rem; align-items: center; gap: .6rem; font-size: .85rem; }
+.months .bar {
+  height: .8rem; border-radius: 4px;
+  background: linear-gradient(to right, var(--animal) var(--white), var(--line) var(--white) var(--all), transparent var(--all));
+}

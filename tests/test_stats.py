@@ -1,0 +1,69 @@
+"""The statistics page: camera, hour and day from Blink paths, and counts."""
+
+import json
+from datetime import date
+from pathlib import Path
+
+from test_web import make_client
+
+from video_recognition.web.models import Review, Video
+from video_recognition.web.stats import NO_SPECIES, UNKNOWN, Clip, compute, parse_clip
+
+ARCHIVE = "/backup/BlinkOutside/24-06/24-06-25"
+
+
+def test_camera_hour_and_day_come_from_the_path():
+    assert parse_clip(f"{ARCHIVE}/22-14-05_Backyardside_012.mp4") == Clip(
+        "Backyardside", 22, date(2024, 6, 25)
+    )
+    assert parse_clip(f"{ARCHIVE}/01-02-03_Pool_Deck_3.MOV") == Clip("Pool_Deck", 1, date(2024, 6, 25))
+    assert parse_clip("/elsewhere/clip.mp4") == Clip(UNKNOWN, None, None)
+    assert parse_clip("/x/24-13-40/09-00-00_Patio_1.mp4").day is None  # no month 13
+
+
+def video(i: int, name: str, labels=(), white=True, review=None, folder=ARCHIVE, error=None) -> Video:
+    result = None if error else {"labels": {label: {} for label in labels}}
+    return Video(i, 1, f"{folder}/{name}", name, white, [], "", 0.0, result, error, 1.0, review, None)
+
+
+def test_counts_species_by_camera_hour_and_month():
+    videos = [
+        video(1, "22-10-00_Pool_001.mp4", ["raccoon"]),
+        video(2, "22-40-00_Pool_002.mp4", ["raccoon", "person"]),
+        video(3, "23-05-00_Patio_003.mp4", ["raccoon"], folder="/b/24-07/24-07-02"),
+        video(4, "10-00-00_Patio_004.mp4", white=False),
+        video(5, "11-00-00_Patio_005.mp4", ["dog"], review=Review.DISCARDED),  # the user said no
+        video(6, "12-00-00_Pool_006.mp4", white=False, review=Review.WHITE),  # the user said yes
+        video(7, "13-00-00_Pool_007.mp4", error="cannot open video"),
+    ]
+    stats = compute(videos)
+    assert (stats.analyzed, stats.white) == (6, 4)
+    assert stats.cameras == [("Pool", 3), ("Patio", 3)]
+    raccoon, *_ = stats.species
+    assert (raccoon.name, raccoon.videos) == ("raccoon", 3)
+    assert raccoon.by_camera == {"Pool": 2, "Patio": 1}
+    assert raccoon.by_hour[22] == 2 and raccoon.by_hour[23] == 1 and raccoon.peak_hour == 22
+    assert (raccoon.first, raccoon.last, raccoon.last_video_id) == (date(2024, 6, 25), date(2024, 7, 2), 3)
+    assert {r.name for r in stats.species} == {"raccoon", "person", NO_SPECIES}
+    assert stats.months == [("2024-06", 3, 5), ("2024-07", 1, 1)]
+
+    pool = compute(videos, camera="Pool")
+    assert (pool.analyzed, pool.white) == (3, 3) and pool.cameras == stats.cameras
+
+
+def test_stats_page(tmp_path: Path):
+    with make_client(tmp_path) as client:
+        db = client.app.state.db
+        job = db.create_job(tmp_path, {})
+        for name, labels in [("22-10-00_Pool_001.mp4", ["raccoon"]), ("09-00-00_Patio_002.mp4", [])]:
+            db.add_video(
+                job.id,
+                Path(ARCHIVE) / name,
+                white=int(bool(labels)),
+                result=json.dumps({"labels": {k: {} for k in labels}}),
+            )
+        page = client.get("/stats").text
+        assert "raccoon" in page and "Pool" in page and "jun 2024" in page
+        assert "raccoon · 22:00\u201322:59 · 1 video" in page
+        assert "raccoon" not in client.get("/stats?camera=Patio").text
+        assert client.get("/").text.count('href="/stats"') == 1

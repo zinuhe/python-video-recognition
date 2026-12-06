@@ -27,6 +27,7 @@ from .services import (
     reviews_csv,
     trash_videos,
 )
+from .stats import compute as compute_stats
 from .worker import recheck_candidates
 
 router = APIRouter(include_in_schema=False)
@@ -219,6 +220,13 @@ def trash_selected(
 ) -> RedirectResponse:
     wanted = set(video_ids)
     return trash_redirect(job.id, trash_videos([v for v in db.videos(job.id) if v.id in wanted], db, trash))
+
+
+@router.get("/stats", response_class=HTMLResponse)
+def stats_page(request: Request, db: DbDep, camera: str | None = None) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request, "stats.html", {"stats": compute_stats(db.latest_videos(), camera or None)}
+    )
 
 
 @router.get("/export/reviews.csv")

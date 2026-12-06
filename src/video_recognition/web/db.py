@@ -189,6 +189,14 @@ class Database:
             rows = db.execute("SELECT * FROM videos WHERE job_id = ? ORDER BY name", (job_id,)).fetchall()
         return [Video.from_row(r) for r in rows]
 
+    def latest_videos(self) -> list[Video]:
+        """Every analyzed file once: its row from the newest job that has it."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT * FROM videos WHERE id IN (SELECT MAX(id) FROM videos GROUP BY path)"
+            ).fetchall()
+        return [Video.from_row(r) for r in rows]
+
     def videos_without_timeline(self) -> list[Video]:
         """Videos on disk whose result predates `VideoResult.timeline`."""
         with self._connect() as db:

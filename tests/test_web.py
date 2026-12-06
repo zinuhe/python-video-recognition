@@ -590,6 +590,7 @@ def test_tiles_show_where_things_were_seen_and_open_the_video_there(client, fold
     assert '<line class="animal confirmed"' in page and "animal · 0:00\u20130:07" in page  # en dash
 
     # the video page has the same bar under the player, and it seeks the player
+    assert f'data-preview="/videos/{dog.id}/file" data-start="{dog.start_s}"' in page  # hover preview
     detail = client.get(f"/videos/{dog.id}").text
     assert 'data-seek="0' in detail and "data-playhead" in detail and 'class="legend' in detail
 
