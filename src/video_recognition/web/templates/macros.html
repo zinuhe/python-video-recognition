@@ -36,22 +36,33 @@
 
 
 {# Two lanes under a video, each in its own color, people above and animals
-   below: a dot for each sampled frame with a detection (filled: confirmed,
-   a small ring: seen but not confirmed). The job page explains the colors
-   above the grid. A dot opens the video at that second. Results stored before
-   timelines existed have none, so they show no bar. #}
-{% macro detection_bar(video) -%}
+   below, drawn from `result.timeline` (frames with a detection): filled when
+   confirmed, hollow when seen but not confirmed. Frames next to each other in
+   the same state join into one line (`lane_segments`); a lone frame is a dot.
+   The job page names the colors above the grid. A dot or line opens the video
+   where it starts. Results stored before timelines existed show no bar. #}
+{% macro detection_bar(video, every_s) -%}
 {% set result = video.result %}
 {% if result and result.timeline is defined %}
 {% set duration = result.duration_s or 1 %}
+{% set lanes = result.timeline | lane_segments(every_s or 1) %}
 <div class="dots" aria-hidden="true">
   <svg width="100%" height="24">
-    <line class="person" x1="0" x2="100%" y1="7" y2="7"/><line class="animal" x1="0" x2="100%" y1="18" y2="18"/>
-    {% for t, person, animal in result.timeline %}
-    {% for state, y, lane, what in [(person, 7, "person", "persona"), (animal, 18, "animal", "animal")] if state %}
-    <a href="/videos/{{ video.id }}?t={{ t }}" tabindex="-1"><circle class="{{ lane }} {{ 'confirmed' if state == 2 else 'seen' }}"
-      cx="{{ [100 * t / duration, 100] | min | round(2) }}%" cy="{{ y }}" r="{{ 3 if state == 2 else 2.2 }}"><title>{{ what }}
-      {{- '' if state == 2 else ' dudoso' }} · {{ t | clock }}</title></circle></a>
+    {% for segments, lane, what, y in [(lanes[0], "person", "persona", 7), (lanes[1], "animal", "animal", 18)] %}
+    <line class="track {{ lane }}" x1="0" x2="100%" y1="{{ y }}" y2="{{ y }}"/>
+    {% for seg in segments %}
+    {% set x1 = [100 * seg.start / duration, 100] | min | round(2) %}
+    {% set x2 = [100 * seg.end / duration, 100] | min | round(2) %}
+    {% set kind = "confirmed" if seg.state == 2 else "seen" %}
+    <a href="/videos/{{ video.id }}?t={{ seg.start }}" tabindex="-1"><title>{{ what }}
+      {{- "" if seg.state == 2 else " dudoso" }} · {{ seg.start | clock }}
+      {%- if seg.end > seg.start %}–{{ seg.end | clock }}{% endif %}</title>
+      {%- if seg.end > seg.start %}
+      <line class="{{ lane }} {{ kind }}" x1="{{ x1 }}%" x2="{{ x2 }}%" y1="{{ y }}" y2="{{ y }}"/>
+      {%- if kind == "seen" %}<line class="hole" x1="{{ x1 }}%" x2="{{ x2 }}%" y1="{{ y }}" y2="{{ y }}"/>{% endif %}
+      {%- else %}
+      <circle class="{{ lane }} {{ kind }}" cx="{{ x1 }}%" cy="{{ y }}" r="{{ 3 if seg.state == 2 else 2.2 }}"/>
+      {%- endif %}</a>
     {% endfor %}
     {% endfor %}
   </svg>

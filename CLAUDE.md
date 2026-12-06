@@ -186,8 +186,10 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   requests so the player can seek.
 - Detection bar: `macros.detection_bar` draws `result.timeline` under each
   tile as an inline SVG, server-side (people lane above in `--person` violet,
-  animals below in `--animal` green; filled dot confirmed, ring seen; the
-  `.legend` above the grid names the colors). Each dot links to `/videos/{id}?t=…`, which starts
+  animals below in `--animal` green; filled confirmed, hollow seen; frames
+  next to each other in the same state join into one line, via the
+  `lane_segments` filter in `deps.py`; the `.legend` above the grid names the
+  colors). Each dot links to `/videos/{id}?t=…`, which starts
   the player there instead of `start_s`. No bar for results without a timeline.
 - Templates: `macros.html` holds `review_buttons` and `status_badge`; keep
   accessibility attributes (`aria-pressed`, `aria-current`, labels) intact.

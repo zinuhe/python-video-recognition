@@ -48,7 +48,7 @@ answer reused, which saves about a third of its calls on typical camera clips.
 - **Detection bar** under every video: its whole length in two lanes,
   people above in violet and animals below in green, with a dot on each
   sampled frame where something was seen (filled when confirmed, a ring when
-  only doubtful). A dot
+  only doubtful); frames in a row join into a line. A dot
   opens the player at that second.
 - **Manual review**: give your own verdict on any video (it overrides the
   automatic one) and export the reviews as CSV, to measure accuracy and tune

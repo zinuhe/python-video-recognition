@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.templating import Jinja2Templates
@@ -81,8 +81,34 @@ def duration(seconds: float | None) -> str:
     return f"{minutes // 60} h {minutes % 60:02d} min"
 
 
+class Segment(NamedTuple):
+    """Consecutive sampled frames of one lane in the same state."""
+
+    start: float
+    end: float  # time of the last frame; equal to start for a lone frame
+    state: int  # aggregate.SEEN or aggregate.CONFIRMED
+
+
+def lane_segments(timeline: list, every_s: float) -> list[list[Segment]]:
+    """The detection bar's two lanes (people, animals) as segments: frames
+    next to each other (one sampling interval apart, give or take the
+    stream's jitter) in the same state join into one line."""
+    lanes: list[list[Segment]] = [[], []]
+    for t, *states in timeline:
+        for segments, state in zip(lanes, states, strict=True):
+            if not state:
+                continue
+            last = segments[-1] if segments else None
+            if last and last.state == state and t - last.end <= 1.5 * every_s:
+                segments[-1] = last._replace(end=t)
+            else:
+                segments.append(Segment(t, t, state))
+    return lanes
+
+
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["static_url"] = static_url
 templates.env.filters["short_datetime"] = short_datetime
 templates.env.filters["clock"] = clock
 templates.env.filters["duration"] = duration
+templates.env.filters["lane_segments"] = lane_segments

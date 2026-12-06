@@ -10,7 +10,7 @@ from video_recognition.aggregate import aggregate
 from video_recognition.detect import Detection, FrameResult, VisionCheck
 from video_recognition.vision import VisionUnavailableError
 from video_recognition.web.app import create_app
-from video_recognition.web.deps import duration
+from video_recognition.web.deps import Segment, duration, lane_segments
 from video_recognition.web.models import Job, JobStatus
 from video_recognition.web.worker import Engine
 
@@ -577,7 +577,7 @@ def test_an_interrupted_second_pass_goes_on_where_it_stopped(tmp_path, folder):
     assert [name for name, _ in rechecked] == ["d_empty.mp4"]
 
 
-def test_tiles_show_a_dot_per_detection_and_open_the_video_there(client, folder):
+def test_tiles_show_where_things_were_seen_and_open_the_video_there(client, folder):
     job_id = launch(client, folder)
     run_jobs(client)
     db = client.app.state.db
@@ -585,8 +585,9 @@ def test_tiles_show_a_dot_per_detection_and_open_the_video_there(client, folder)
     assert len(dog.result["timeline"]) == 8  # the dog is seen in all 8 frames
 
     page = client.get(f"/jobs/{job_id}").text
-    assert page.count(f'href="/videos/{dog.id}?t=') == 8
-    assert 'class="animal confirmed"' in page and "animal · 0:03" in page
+    assert page.count(f'href="/videos/{dog.id}?t=') == 1  # 8 frames in a row: one line
+    assert f'href="/videos/{dog.id}?t=0' in page
+    assert '<line class="animal confirmed"' in page and "animal · 0:00\u20130:07" in page  # en dash
 
     # results stored before timelines existed show no bar
     db.update_video(dog.id, result=json.dumps({k: x for k, x in dog.result.items() if k != "timeline"}))
@@ -595,3 +596,17 @@ def test_tiles_show_a_dot_per_detection_and_open_the_video_there(client, folder)
     player = client.get(f"/videos/{dog.id}?t=3.0").text
     assert f"/videos/{dog.id}/file#t=3.0" in player
     assert f"/videos/{dog.id}/file#t={dog.start_s}" in client.get(f"/videos/{dog.id}").text
+
+
+def test_frames_next_to_each_other_join_into_one_segment():
+    timeline = [
+        (0.0, 2, 0),
+        (1.001, 2, 1),
+        (2.003, 2, 1),  # jitter: still next to each other
+        (3.0, 1, 0),  # same lane, other state: a new segment
+        (6.0, 2, 2),  # 3 s later: apart
+    ]
+    people, animals = lane_segments(timeline, every_s=1.0)
+    assert people == [Segment(0.0, 2.003, 2), Segment(3.0, 3.0, 1), Segment(6.0, 6.0, 2)]
+    assert animals == [Segment(1.001, 2.003, 1), Segment(6.0, 6.0, 2)]
+    assert lane_segments([(0.0, 2, 0), (2.0, 2, 0)], every_s=2.0)[0] == [Segment(0.0, 2.0, 2)]

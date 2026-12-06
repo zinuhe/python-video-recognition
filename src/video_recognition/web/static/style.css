@@ -193,14 +193,17 @@ table.jobs .sort-header:hover, table.jobs th[aria-sort] { color: var(--text); }
    each lane in its color; a doubtful frame is a ring */
 .dots { padding: .35rem .7rem 0; }
 .dots svg { display: block; overflow: visible; }
-.dots line { stroke-width: 2; opacity: .3; }
-.dots line.person { stroke: var(--person); }
-.dots line.animal { stroke: var(--animal); }
-.dots circle.person { --lane: var(--person); }
-.dots circle.animal { --lane: var(--animal); }
+.dots .person { --lane: var(--person); }
+.dots .animal { --lane: var(--animal); }
+.dots line.track { stroke: var(--lane); stroke-width: 2; opacity: .3; }
 .dots circle.confirmed { fill: var(--lane); }
 .dots circle.seen { fill: var(--card); stroke: var(--lane); stroke-width: 1.3; }
-.dots a:hover circle { stroke: var(--text); stroke-width: 1.5; }
+/* runs of frames: round-capped lines as thick as the dots; a hollow one for doubtful */
+.dots line.confirmed, .dots line.seen, .dots line.hole { stroke-linecap: round; }
+.dots line.confirmed { stroke: var(--lane); stroke-width: 6; }
+.dots line.seen { stroke: var(--lane); stroke-width: 4.4; }
+.dots line.hole { stroke: var(--card); stroke-width: 1.8; }
+.dots a:hover > * { opacity: .7; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.1rem; margin: 0 0 .8rem; }
 .legend > span { display: inline-flex; align-items: center; gap: .3rem; }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; }

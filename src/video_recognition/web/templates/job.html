@@ -80,7 +80,7 @@
     <span><span class="dot animal confirmed"></span> Animal</span>
     <span><span class="dot person seen"></span><span class="dot animal seen"></span> Dudoso (no cuenta)</span>
     <span class="muted">La barra bajo cada video es su duración: arriba personas, abajo animales.
-      Un punto abre el video en ese segundo.</span>
+      Fotogramas seguidos forman una línea; un punto o una línea abre el video donde empieza.</span>
   </p>
   <ul class="grid">
     {% for video in groups[tab] %}
@@ -95,7 +95,7 @@
         <img src="/thumbs/{{ video.id }}.jpg" alt="" loading="lazy" width="480" height="270">
         <span class="at">{{ video.start_s | clock }}</span>
       </a>
-      {{ detection_bar(video) }}
+      {{ detection_bar(video, job.settings.every_s) }}
       <div class="meta">
         <a href="/videos/{{ video.id }}" class="name">{{ video.name }}</a>
         <p class="summary">{{ video.summary }}{% if trashing %} · {{ sizes[video.id] | filesizeformat }}{% endif %}</p>
