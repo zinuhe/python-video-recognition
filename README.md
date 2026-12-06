@@ -45,6 +45,10 @@ answer reused, which saves about a third of its calls on typical camera clips.
 
 - **Web UI** to launch a scan of a folder, follow its progress, and browse the
   results with thumbnails and a player that opens at the moment of detection.
+- **Detection bar** under every video: its whole length in two lanes,
+  people above and animals below, with a dot on each sampled frame where
+  something was seen (green when confirmed, gray when only doubtful). A dot
+  opens the player at that second.
 - **Manual review**: give your own verdict on any video (it overrides the
   automatic one) and export the reviews as CSV, to measure accuracy and tune
   the thresholds.
@@ -108,12 +112,25 @@ In the web UI, a finished scan that ran without it shows a button that runs
 only this second pass over its discarded videos, reusing the answers already
 stored; videos you reviewed by hand are skipped.
 
+Scans made before the detection bar existed have no dots. To add them:
+
+```bash
+uv run video-recognition-backfill
+```
+
+It runs YOLO again on each video (under half a second each) and reuses the
+vision answers already stored, so Ollama is not needed and no verdict
+changes. Videos that already have dots, and scans still running, are
+skipped, so it can be stopped and run again. `--data-dir` points it at
+another data folder, and `--limit` processes only that many videos.
+
 ## Output
 
 Each run produces a report with the **white**, **discarded** and **error**
 lists. For every video it records which categories were found, the longest
 run in which each one was seen and where that run starts, the species
-involved, and what the vision model answered for each doubtful frame. The
+involved, what the vision model answered for each doubtful frame, and the
+second of every frame where something was detected. The
 web UI shows the same information visually and stores it, together with your
 reviews, in a local SQLite database.
 
