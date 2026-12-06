@@ -185,8 +185,9 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   Video files are served only by id (paths the worker stored), with range
   requests so the player can seek.
 - Detection bar: `macros.detection_bar` draws `result.timeline` under each
-  tile as an inline SVG, server-side (people lane above, animals below; green
-  confirmed, gray seen). Each dot links to `/videos/{id}?t=…`, which starts
+  tile as an inline SVG, server-side (people lane above in `--person` violet,
+  animals below in `--animal` green; filled dot confirmed, ring seen; the
+  `.legend` above the grid names the colors). Each dot links to `/videos/{id}?t=…`, which starts
   the player there instead of `start_s`. No bar for results without a timeline.
 - Templates: `macros.html` holds `review_buttons` and `status_badge`; keep
   accessibility attributes (`aria-pressed`, `aria-current`, labels) intact.

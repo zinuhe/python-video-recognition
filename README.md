@@ -46,8 +46,9 @@ answer reused, which saves about a third of its calls on typical camera clips.
 - **Web UI** to launch a scan of a folder, follow its progress, and browse the
   results with thumbnails and a player that opens at the moment of detection.
 - **Detection bar** under every video: its whole length in two lanes,
-  people above and animals below, with a dot on each sampled frame where
-  something was seen (green when confirmed, gray when only doubtful). A dot
+  people above in violet and animals below in green, with a dot on each
+  sampled frame where something was seen (filled when confirmed, a ring when
+  only doubtful). A dot
   opens the player at that second.
 - **Manual review**: give your own verdict on any video (it overrides the
   automatic one) and export the reviews as CSV, to measure accuracy and tune

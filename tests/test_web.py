@@ -586,7 +586,7 @@ def test_tiles_show_a_dot_per_detection_and_open_the_video_there(client, folder)
 
     page = client.get(f"/jobs/{job_id}").text
     assert page.count(f'href="/videos/{dog.id}?t=') == 8
-    assert 'class="confirmed"' in page and "animal · 0:03" in page
+    assert 'class="animal confirmed"' in page and "animal · 0:03" in page
 
     # results stored before timelines existed show no bar
     db.update_video(dog.id, result=json.dumps({k: x for k, x in dog.result.items() if k != "timeline"}))

@@ -75,9 +75,13 @@
     </button>
   </form>
   {% endif %}
-  <p class="muted small">Bajo cada video, su duración: arriba personas, abajo animales;
-    <span class="dot confirmed"></span> confirmado, <span class="dot seen"></span> visto pero dudoso.
-    Un punto abre el video en ese segundo.</p>
+  <p class="legend small">
+    <span><span class="dot person confirmed"></span> Persona</span>
+    <span><span class="dot animal confirmed"></span> Animal</span>
+    <span><span class="dot person seen"></span><span class="dot animal seen"></span> Dudoso (no cuenta)</span>
+    <span class="muted">La barra bajo cada video es su duración: arriba personas, abajo animales.
+      Un punto abre el video en ese segundo.</span>
+  </p>
   <ul class="grid">
     {% for video in groups[tab] %}
     <li class="tile" {% if video.review %}data-review="{{ video.review }}"{% endif %}>
