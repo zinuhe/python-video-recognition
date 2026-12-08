@@ -25,13 +25,15 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   reusing the stored vision answers (`pipeline.rebuild_timeline`), no Ollama,
   ~0.4 s per video; skips filled videos and active jobs. Checked on 330 real
   videos: confirmed frames per category equal the stored `category_runs`.
-- `uv run video-recognition-impossible [--data-dir data] [--dry-run]` —
+- `uv run video-recognition-impossible [--data-dir data] [--dry-run] [--all]` —
   redoes stored videos that confirmed a species now on the impossible list
   (`web/impossible.py`, `pipeline.reanalyze`): YOLO again, stored answers
   reused (crops too), the vision model asked only for frames doubtful now;
   updates white/summary/result/thumbnail, keeps reviews and `seconds`. First
   run (2026-12-08, backup `data/app-before-impossible-2026-12-08.db`): 34
-  videos, ~4.5 min, no verdict changed.
+  videos, ~4.5 min, no verdict changed. `--all` uses `db.videos_mentioning`
+  (also seen-only names and vision answers) to apply a rule change; it keeps
+  matching afterwards, so it is not the default.
 - `uv run ruff format . && uv run ruff check .` — format and lint (must pass)
 - `uv run pytest` — tests (no YOLO or Ollama needed: synthetic videos and a
   fake vision model)
@@ -60,7 +62,9 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   `pipeline.IMPOSSIBLE_SPECIES`: YOLO's animals that cannot be in a Montreal
   backyard) are never confirmed: YOLO's sightings of them make the frame
   doubtful (`Thresholds.sure`, `needs_vision(..., impossible)`, `RunWatch`),
-  and the vision model naming one does not count either. Found because
+  and the vision model naming one confirms the frame's category (animal) but
+  is not kept as a species (first version dropped the frame: a night rabbit
+  the crop model called "pig" once fell from 5 s to 3 s and was discarded). Found because
   yolo11n calls a black cat at night "bear" at 0.86 (17 "bear" videos, each
   also showing another animal). Old jobs' settings lack the key and get the default.
 - `vision.py` — the cascade's second stage. `apply_vision` sends doubtful

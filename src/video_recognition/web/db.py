@@ -81,6 +81,19 @@ NAMING_SPECIES = """
         WHERE s.key IN (SELECT value FROM json_each(?)) AND json_extract(s.value, '$.frames') > 0)
     ORDER BY v.job_id, v.name
 """
+# Stored results that mention one of the species in the JSON list (bound
+# three times) anywhere: confirmed, only seen, or named by the vision model.
+MENTIONING_SPECIES = """
+    SELECT * FROM videos v
+    WHERE v.result IS NOT NULL AND v.error IS NULL AND v.deleted_at IS NULL AND EXISTS (
+        SELECT 1 FROM json_each(v.result, '$.labels') s WHERE s.key IN (SELECT value FROM json_each(?))
+        UNION ALL
+        SELECT 1 FROM json_each(v.result, '$.candidates') s WHERE s.key IN (SELECT value FROM json_each(?))
+        UNION ALL
+        SELECT 1 FROM json_each(v.result, '$.vision_checks') c, json_each(c.value, '$.animals') a
+        WHERE a.value IN (SELECT value FROM json_each(?)))
+    ORDER BY v.job_id, v.name
+"""
 # Reviews used to mean "the automatic verdict is right/wrong"; they now hold
 # the verdict itself.
 MIGRATE_REVIEWS = """
@@ -228,6 +241,13 @@ class Database:
         names = json.dumps(species)
         with self._connect() as db:
             rows = db.execute(NAMING_SPECIES, (names, names)).fetchall()
+        return [Video.from_row(r) for r in rows]
+
+    def videos_mentioning(self, species: list[str]) -> list[Video]:
+        """Videos on disk whose stored result mentions any of `species` at all."""
+        names = json.dumps(species)
+        with self._connect() as db:
+            rows = db.execute(MENTIONING_SPECIES, (names, names, names)).fetchall()
         return [Video.from_row(r) for r in rows]
 
     def seen_species(self) -> list[str]:

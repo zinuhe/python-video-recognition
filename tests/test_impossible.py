@@ -1,5 +1,6 @@
 """Animals that cannot be where the cameras are ("bear" for a black cat)."""
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +8,7 @@ import pytest
 from test_web import launch, make_client, run_jobs, write_video
 
 import video_recognition.detect
-from video_recognition.aggregate import Thresholds, aggregate
+from video_recognition.aggregate import RunWatch, Thresholds, aggregate
 from video_recognition.detect import Detection, FrameResult, VisionCheck
 from video_recognition.pipeline import IMPOSSIBLE_SPECIES, Settings, reanalyze
 from video_recognition.vision import apply_vision, needs_vision
@@ -54,11 +55,24 @@ def test_its_frames_go_to_the_vision_model_and_its_answer_counts():
     assert list(r.labels) == ["cat"]
 
 
-def test_the_vision_model_naming_it_does_not_count_either():
+def test_the_vision_model_naming_it_counts_as_an_animal_without_the_name():
+    """A rabbit the model calls "pig" in one frame is still an animal there."""
     frames = apply_vision([bear(t) for t in range(3)], Says("bear"), 0.7, reuse=False, thresholds=NO_BEARS)
     r = aggregate("v.mp4", 3, frames, NO_BEARS)
-    assert not r.white
+    assert r.white
+    assert r.category_runs["animal"].frames == 3
     assert r.labels == {}
+    assert r.candidates["bear"].frames == 0
+
+
+def test_the_run_watch_follows_the_same_rule():
+    watch = RunWatch(Thresholds(min_seconds=2, impossible=frozenset({"bear"})), every_s=1.0)
+    for t in range(3):
+        watch.add(FrameResult(t, [Detection("bear", 0.9)]), high=0.7)
+    assert not watch.white  # YOLO alone
+    watch.add(FrameResult(3, [], vision=VisionCheck(3, 0, ["bear"], 1.0)), high=0.7)
+    watch.add(FrameResult(4, [], vision=VisionCheck(4, 0, ["pig"], 1.0)), high=0.7)
+    assert watch.white  # the vision model saw an animal twice in a row
 
 
 def test_settings_carry_the_list_and_old_jobs_get_the_default():
@@ -184,3 +198,13 @@ class FakeOllama:
 
     def classify(self, image):
         return 0, ["cat"]
+
+
+def test_all_also_finds_videos_where_the_model_named_one(tmp_path: Path):
+    db = Database(tmp_path / "app.db")
+    job = db.create_job(tmp_path, {})
+    named = {"labels": {}, "candidates": {}, "vision_checks": [{"time_s": 1.0, "animals": ["pig"]}]}
+    db.add_video(job.id, tmp_path / "a.mp4", result=json.dumps(named))
+    db.add_video(job.id, tmp_path / "b.mp4", result=json.dumps({"labels": {}, "candidates": {}}))
+    assert db.videos_naming(["pig"]) == []
+    assert [v.name for v in db.videos_mentioning(["pig"])] == ["a.mp4"]

@@ -11,7 +11,11 @@ already done no longer matches, so it can be stopped and run again.
 
 Needs Ollama for jobs analyzed with the vision model (`videos-up` starts it).
 
-    uv run video-recognition-impossible [--data-dir data] [--dry-run]
+    uv run video-recognition-impossible [--data-dir data] [--dry-run] [--all]
+
+`--all` also redoes videos where a listed species was only seen or named by
+the vision model, for when the rule itself changed (it does not stop
+matching, so it is not meant to run every time).
 """
 
 import argparse
@@ -31,12 +35,19 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--dry-run", action="store_true", help="only list the videos it would redo")
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="also videos where a listed species was only seen, or named by the vision model "
+        "(to apply a change in the rule itself)",
+    )
     args = parser.parse_args(argv)
 
     db = Database(args.data_dir / "app.db")
     species = db.impossible_species()
     jobs = {job.id: job for job in db.jobs()}
-    videos = [v for v in db.videos_naming(species) if not jobs[v.job_id].status.active]
+    found = db.videos_mentioning(species) if args.all else db.videos_naming(species)
+    videos = [v for v in found if not jobs[v.job_id].status.active]
     print(f"{len(videos)} videos name one of: {', '.join(species)}", file=sys.stderr)
     if args.dry_run:
         for video in videos:

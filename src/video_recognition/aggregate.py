@@ -9,7 +9,9 @@ what it did not see is dropped. Unconfirmed sightings never count.
 Species in `Thresholds.impossible` (animals that cannot be where the cameras
 are, e.g. "bear": YOLO's usual name for a black cat at night) are never
 confirmed by YOLO alone, so their frames are doubtful and go to the vision
-model; and they never count, whoever names them.
+model. When the vision model names one, it did see an animal, just misnamed
+(a rabbit called "pig"): the frame counts for the animal category, but the
+name is not kept as a species.
 
 The rule is about *categories* (a person, an animal), not species: one
 squirrel may be "bird" to YOLO in one frame and "squirrel" to the vision
@@ -35,7 +37,7 @@ class Thresholds:
     high: float = 0.7
     min_seconds: float = 5.0
     max_gap_s: float = 2.0
-    impossible: frozenset[str] = frozenset()  # species that can never be confirmed
+    impossible: frozenset[str] = frozenset()  # never confirmed by YOLO, never kept as a species
 
     def sure(self, best: dict[str, float]) -> set[str]:
         """Labels YOLO confirms on its own in a frame (best confidence per label)."""
@@ -142,9 +144,11 @@ def aggregate(
         confirmed = dict.fromkeys(sure, False)  # label -> confirmed by vision
         if frame.vision is not None:
             checks.append(frame.vision)
-            confirmed |= dict.fromkeys(frame.vision.labels - sure - thresholds.impossible, True)
+            confirmed |= dict.fromkeys(frame.vision.labels - sure, True)
 
         for label, by_vision in confirmed.items():
+            if label in thresholds.impossible:
+                continue  # a misnamed animal: its category counts, the name does not
             s = stats.setdefault(label, LabelStats())
             s.frames += 1
             s.vision_frames += by_vision
@@ -203,10 +207,13 @@ class RunWatch:
 
     def add(self, frame: FrameResult, high: float) -> None:
         """Record the frame's confirmed categories (YOLO sure, or the vision model)."""
-        labels = {label for label, conf in frame.best_by_label().items() if conf >= high}
+        labels = {
+            label
+            for label, conf in frame.best_by_label().items()
+            if conf >= high and label not in self.impossible
+        }
         if frame.vision is not None:
-            labels |= frame.vision.labels
-        labels -= self.impossible
+            labels |= frame.vision.labels  # a misnamed animal is still an animal
         for category in {label_category(label) for label in labels}:
             start, prev = self.runs.get(category, (frame.time_s, None))
             if (

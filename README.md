@@ -38,8 +38,9 @@ video ─▶ frames (1 per second)
 5. **Impossible animals.** YOLO knows a few animals that cannot be in a
    backyard and tends to see them anyway (a black cat at night becomes a
    "bear"). Species on an editable list are never confirmed by YOLO alone:
-   those frames go to the vision model, and the names never count, whoever
-   gives them.
+   those frames go to the vision model. When the vision model names one, the
+   frame still counts as an animal (a rabbit it called "pig"), but the name
+   is not kept as a species.
 
 This cascade keeps runs fast: most frames never reach the slow model, and the
 slow model is only used where it adds real value. When consecutive doubtful
@@ -149,7 +150,8 @@ uv run video-recognition-impossible
 YOLO runs again and the stored vision answers are reused; the vision model is
 asked only about the frames that now need it (Ollama must be running for
 scans that used it). Reviews stay. `--dry-run` lists the videos without
-changing anything. On the command line, `--impossible` sets the list for one
+changing anything. `--all` also redoes videos where a listed species was only
+seen or named by the vision model, for after a change in the rule itself. On the command line, `--impossible` sets the list for one
 run (comma-separated; empty for none).
 
 ## Output
