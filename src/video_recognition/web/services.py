@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -17,6 +18,7 @@ from .worker import Worker, recheck_candidates
 
 def queue_job(request: JobCreate, db: Database, worker: Worker) -> Job:
     settings = Settings(
+        impossible=db.impossible_species(),
         vision=request.vision,
         vision_empty=request.vision_empty,
         motion=request.vision and request.motion,
@@ -61,6 +63,53 @@ def queue_recheck(job: Job, db: Database, worker: Worker) -> str | None:
     settings = replace(Settings(**job.settings), motion=True, motion_model=Settings().motion_model)
     db.queue_recheck(job.id, settings.to_dict())
     worker.notify()
+    return None
+
+
+# --- impossible species -----------------------------------------------------
+
+# A species as the models name it: lowercase English, e.g. "bear", "black bear".
+SPECIES_NAME = re.compile(r"[a-z][a-z' -]{0,39}")
+NOT_ANIMALS = {"person", "people", "human"}
+
+
+def species_problem(name: str) -> str | None:
+    if not name:
+        return "Escribe el nombre de un animal"
+    if name in NOT_ANIMALS:
+        return "Las personas no pueden ir en esta lista"
+    if not SPECIES_NAME.fullmatch(name):
+        return "Solo letras, en inglés y en singular, como lo nombran los modelos (por ejemplo: bear)"
+    return None
+
+
+def normalize_species(name: str) -> str:
+    return " ".join(name.lower().split())
+
+
+def add_impossible(name: str, db: Database) -> str | None:
+    """Add a species to the list new scans use; returns why not, or None."""
+    name = normalize_species(name)
+    if problem := species_problem(name):
+        return problem
+    current = db.impossible_species()
+    if name in current:
+        return f"{name} ya está en la lista"
+    db.set_impossible_species([*current, name])
+    return None
+
+
+def remove_impossible(name: str, db: Database) -> None:
+    db.set_impossible_species([s for s in db.impossible_species() if s != normalize_species(name)])
+
+
+def set_impossible(names: list[str], db: Database) -> str | None:
+    """Replace the whole list; returns the first problem, or None once saved."""
+    species = [normalize_species(name) for name in names]
+    for name in species:
+        if problem := species_problem(name):
+            return f"{name or '(vacío)'}: {problem}"
+    db.set_impossible_species(species)
     return None
 
 

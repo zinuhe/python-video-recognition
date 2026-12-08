@@ -51,6 +51,39 @@
   </form>
 </section>
 
+<section class="card" aria-labelledby="impossible-title">
+  <h2 id="impossible-title">Animales que no pueden estar en el patio</h2>
+  <p class="muted small">YOLO a veces ve un oso donde hay un gato negro. Si nombra uno de estos, el fotograma
+    va al modelo de visión, y estos nombres nunca cuentan, los diga quien los diga. Se aplica a los análisis nuevos;
+    Estadísticas ya los deja fuera. En inglés y en singular, como los nombran los modelos.</p>
+  <ul class="chips" aria-label="Animales imposibles">
+    {% for species in impossible %}
+    <li><form method="post" action="/impossible/remove">
+      <input type="hidden" name="species" value="{{ species }}">
+      <span>{{ species }}</span><button class="chip-remove" aria-label="Quitar {{ species }}" title="Quitar">×</button>
+    </form></li>
+    {% else %}
+    <li class="muted">La lista está vacía: YOLO puede confirmar cualquier animal.</li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="/impossible" class="add-species" novalidate>
+    <label for="species" class="visually-hidden">Animal que añadir</label>
+    <input id="species" name="species" list="seen-species" placeholder="p. ej. kangaroo" autocomplete="off"
+           spellcheck="false" value="{{ species_value or '' }}"
+           {% if species_error %}aria-invalid="true" aria-describedby="species-error"{% endif %}>
+    <datalist id="seen-species">
+      {% for species in seen_species %}<option value="{{ species }}">{% endfor %}
+    </datalist>
+    <button type="submit" class="secondary-btn">Añadir</button>
+    {% if species_error %}<p id="species-error" class="error">{{ species_error }}</p>{% endif %}
+  </form>
+  {% if impossible_pending %}
+  <p class="small">{{ impossible_pending }} {{ "video ya analizado tiene" if impossible_pending == 1 else "videos ya analizados tienen" }}
+    alguna de estas especies confirmada. Para revisarlos con la lista actual:
+    <code>uv run video-recognition-impossible</code></p>
+  {% endif %}
+</section>
+
 <dialog id="picker" aria-labelledby="picker-title">
   <form method="dialog" class="picker">
     <header>

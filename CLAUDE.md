@@ -25,6 +25,13 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   reusing the stored vision answers (`pipeline.rebuild_timeline`), no Ollama,
   ~0.4 s per video; skips filled videos and active jobs. Checked on 330 real
   videos: confirmed frames per category equal the stored `category_runs`.
+- `uv run video-recognition-impossible [--data-dir data] [--dry-run]` —
+  redoes stored videos that confirmed a species now on the impossible list
+  (`web/impossible.py`, `pipeline.reanalyze`): YOLO again, stored answers
+  reused (crops too), the vision model asked only for frames doubtful now;
+  updates white/summary/result/thumbnail, keeps reviews and `seconds`. First
+  run (2026-12-08, backup `data/app-before-impossible-2026-12-08.db`): 34
+  videos, ~4.5 min, no verdict changed.
 - `uv run ruff format . && uv run ruff check .` — format and lint (must pass)
 - `uv run pytest` — tests (no YOLO or Ollama needed: synthetic videos and a
   fake vision model)
@@ -49,6 +56,13 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   `VideoResult.timeline` keeps every frame with a detection as
   `(time, person, animal)`, each state 0, `SEEN` (detected, not confirmed) or
   `CONFIRMED`; the web draws it as dots.
+  `Thresholds.impossible` (from `Settings.impossible`, default
+  `pipeline.IMPOSSIBLE_SPECIES`: YOLO's animals that cannot be in a Montreal
+  backyard) are never confirmed: YOLO's sightings of them make the frame
+  doubtful (`Thresholds.sure`, `needs_vision(..., impossible)`, `RunWatch`),
+  and the vision model naming one does not count either. Found because
+  yolo11n calls a black cat at night "bear" at 0.86 (17 "bear" videos, each
+  also showing another animal). Old jobs' settings lack the key and get the default.
 - `vision.py` — the cascade's second stage. `apply_vision` sends doubtful
   frames to Ollama (structured JSON output validated with Pydantic) and drops
   each frame's image afterwards, so memory stays flat on long videos. Any
@@ -197,11 +211,19 @@ plain form POST answered with a 303 redirect, so pages work without JS;
 - Hover preview: `preview.js` (job page) plays the clip muted over the
   thumbnail from `data-start` after 300 ms, one at a time, looping that part,
   and unloads it on mouseleave.
+- Impossible species: the editable list lives in the `preferences` table
+  (key `impossible`, JSON; default `IMPOSSIBLE_SPECIES` until edited), shown
+  as chips on the home page (`POST /impossible`, `/impossible/remove`; API
+  `GET/PUT /api/impossible-species`; `services.add_impossible` validates
+  lowercase English names, no people). `queue_job` copies it into each new
+  job's settings. The home page counts stored videos that still confirm a
+  listed species (`db.videos_naming`) and shows the command that redoes them.
 - `stats.py` + `/stats` ("Estadísticas" in the nav): over `db.latest_videos()`
   (each path once, newest job). Camera and hour come from Blink's file name
   `HH-MM-SS_<Camera>_NNN.mp4`, the day from the `YY-MM-DD` folder
   (`parse_clip`). A video counts when its final verdict is white; species are
-  its `result.labels` ("sin especie" for a white review with none). Shows
+  its `result.labels` minus the current impossible list ("sin especie" if none
+  is left). Shows
   totals, a species x hour heatmap (top 10, scaled per row, server-rendered
   table with `color-mix`), a species table per camera and per-month bars;
   `?camera=` filters.

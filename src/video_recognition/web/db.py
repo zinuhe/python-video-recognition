@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ..pipeline import IMPOSSIBLE_SPECIES
 from .models import Job, JobStatus, Review, Video
 
 SCHEMA = """
@@ -47,6 +48,10 @@ CREATE TABLE IF NOT EXISTS videos (
     deleted_at  TEXT                        -- moved to the Trash by the user
 );
 CREATE INDEX IF NOT EXISTS videos_job ON videos(job_id);
+CREATE TABLE IF NOT EXISTS preferences (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL                     -- JSON
+);
 """
 
 # Columns callers may set; anything else is a programming error, and keeping
@@ -63,6 +68,18 @@ SELECT_JOBS = """
               AND v.deleted_at IS NULL AND NOT COALESCE(v.review = 'white', v.white = 1)) AS discarded_count,
            (SELECT COALESCE(SUM(v.seconds), 0) FROM videos v WHERE v.job_id = j.id) AS seconds
     FROM jobs j
+"""
+# Stored results where one of the species in the JSON list (bound twice) was
+# confirmed in some frame: what the impossible-species rule would change.
+NAMING_SPECIES = """
+    SELECT * FROM videos v
+    WHERE v.result IS NOT NULL AND v.error IS NULL AND v.deleted_at IS NULL AND EXISTS (
+        SELECT 1 FROM json_each(v.result, '$.labels') s
+        WHERE s.key IN (SELECT value FROM json_each(?)) AND json_extract(s.value, '$.frames') > 0
+        UNION ALL
+        SELECT 1 FROM json_each(v.result, '$.candidates') s
+        WHERE s.key IN (SELECT value FROM json_each(?)) AND json_extract(s.value, '$.frames') > 0)
+    ORDER BY v.job_id, v.name
 """
 # Reviews used to mean "the automatic verdict is right/wrong"; they now hold
 # the verdict itself.
@@ -206,6 +223,23 @@ class Database:
             ).fetchall()
         return [Video.from_row(r) for r in rows]
 
+    def videos_naming(self, species: list[str]) -> list[Video]:
+        """Videos on disk whose stored result confirmed any of `species`."""
+        names = json.dumps(species)
+        with self._connect() as db:
+            rows = db.execute(NAMING_SPECIES, (names, names)).fetchall()
+        return [Video.from_row(r) for r in rows]
+
+    def seen_species(self) -> list[str]:
+        """Every label any stored result mentions, sorted."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT s.key FROM videos v, json_each(v.result, '$.labels') s WHERE v.result IS NOT NULL "
+                "UNION SELECT s.key FROM videos v, json_each(v.result, '$.candidates') s "
+                "WHERE v.result IS NOT NULL ORDER BY 1"
+            ).fetchall()
+        return [row[0] for row in rows]
+
     def analyzed_paths(self) -> set[str]:
         """Paths of every video processed by any job (to mark folders as done)."""
         with self._connect() as db:
@@ -231,3 +265,19 @@ class Database:
                 "WHERE v.review IS NOT NULL ORDER BY v.reviewed_at"
             ).fetchall()
         return [(Video.from_row(r), r["job_folder"], json.loads(r["job_settings"])) for r in rows]
+
+    # --- preferences --------------------------------------------------------
+
+    def impossible_species(self) -> list[str]:
+        """Animals that cannot be where the cameras are (editable on the home page)."""
+        with self._connect() as db:
+            row = db.execute("SELECT value FROM preferences WHERE key = 'impossible'").fetchone()
+        return json.loads(row["value"]) if row else list(IMPOSSIBLE_SPECIES)
+
+    def set_impossible_species(self, species: list[str]) -> None:
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO preferences (key, value) VALUES ('impossible', ?) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                (json.dumps(sorted(set(species))),),
+            )

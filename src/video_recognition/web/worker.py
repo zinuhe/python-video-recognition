@@ -129,6 +129,18 @@ def summary(result: VideoResult) -> str:
     return "nada"
 
 
+def video_fields(result: VideoResult, seconds: float) -> dict[str, Any]:
+    """The columns of a video row that come from its result."""
+    return {
+        "white": int(result.white),
+        "categories": json.dumps(result.categories),
+        "summary": summary(result),
+        "start_s": player_start(result),
+        "result": json.dumps(result.to_dict(), ensure_ascii=False),
+        "seconds": round(seconds, 1),
+    }
+
+
 def save_thumbnail(video: Path, time_s: float, out: Path, width: int = 480) -> bool:
     image = frame_at(video, time_s)
     if image is None:
@@ -294,18 +306,10 @@ class Worker:
         self, job_id: int, path: Path, result: VideoResult, seconds: float, video_id: int | None = None
     ) -> int:
         """Add the video's row, or replace its result (second pass)."""
-        start_s = player_start(result)
-        fields = {
-            "white": int(result.white),
-            "categories": json.dumps(result.categories),
-            "summary": summary(result),
-            "start_s": start_s,
-            "result": json.dumps(result.to_dict(), ensure_ascii=False),
-            "seconds": round(seconds, 1),
-        }
+        fields = video_fields(result, seconds)
         if video_id is None:
             video_id = self.db.add_video(job_id, path, **fields)
         else:
             self.db.update_video(video_id, **fields)
-        save_thumbnail(path, start_s + 0.5, self.thumbs_dir / f"{video_id}.jpg")
+        save_thumbnail(path, fields["start_s"] + 0.5, self.thumbs_dir / f"{video_id}.jpg")
         return video_id

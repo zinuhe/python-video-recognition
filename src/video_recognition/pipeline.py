@@ -1,7 +1,7 @@
 """Process one video end to end; shared by the CLI and the web app."""
 
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .aggregate import Thresholds, VideoResult, aggregate
@@ -9,6 +9,11 @@ from .detect import VisionCheck
 from .frames import sample_frames, video_info
 from .motion import video_motion
 from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, MOTION_MODEL, VisionModel, apply_vision
+
+# Animals that cannot be in a backyard in Montreal, among the names YOLO knows
+# (it calls a black cat at night "bear"). The web app keeps its own editable
+# copy; see `aggregate.Thresholds.impossible`.
+IMPOSSIBLE_SPECIES = ("bear", "cow", "elephant", "giraffe", "horse", "sheep", "zebra")
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".3gp"}
 
@@ -30,10 +35,18 @@ class Settings:
     # asked to `motion_model` (needs vision). See `recheck_motion`.
     motion: bool = False
     motion_model: str = MOTION_MODEL
+    # Species never confirmed: YOLO's are asked to the vision model, and
+    # nobody's count. Jobs stored before it existed get the default.
+    impossible: list[str] = field(default_factory=lambda: list(IMPOSSIBLE_SPECIES))
 
     @property
     def thresholds(self) -> Thresholds:
-        return Thresholds(high=self.high, min_seconds=self.min_seconds, max_gap_s=self.max_gap_s)
+        return Thresholds(
+            high=self.high,
+            min_seconds=self.min_seconds,
+            max_gap_s=self.max_gap_s,
+            impossible=frozenset(self.impossible),
+        )
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -103,3 +116,30 @@ def rebuild_timeline(
         frame.vision = answers.get(round(frame.time_s, 3))
         frames.append(frame)
     return aggregate(str(path), 0, frames, settings.thresholds, every_s=settings.every_s).timeline
+
+
+def reanalyze(
+    path: Path, detector, vision: VisionModel | None, settings: Settings, checks: Iterable[VisionCheck]
+) -> VideoResult:
+    """Analyze a stored video again under `settings` (e.g. a longer list of
+    impossible species), reusing the vision answers saved back then (whole
+    frames and crops): `vision` is asked only about frames that are doubtful
+    now and have no answer yet."""
+    checks = list(checks)
+    crops = {round(c.time_s, 3): c for c in checks if c.crop is not None}
+    frames = []
+    for frame in apply_vision(
+        detector.detect(sample_frames(path, settings.every_s)),
+        vision,
+        settings.high,
+        include_empty=settings.vision_empty,
+        reuse=settings.vision_reuse,
+        thresholds=settings.thresholds,
+        every_s=settings.every_s,
+        known=checks,
+    ):
+        if frame.vision is None:
+            frame.vision = crops.get(round(frame.time_s, 3))
+        frames.append(frame)
+    info = video_info(path)
+    return aggregate(str(path), info.duration_s, frames, settings.thresholds, every_s=settings.every_s)

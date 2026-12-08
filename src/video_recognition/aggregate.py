@@ -6,6 +6,11 @@ frame *doubtful*. If the vision model looked at a doubtful frame, its answer
 replaces YOLO's doubtful labels in that frame: what it saw is confirmed,
 what it did not see is dropped. Unconfirmed sightings never count.
 
+Species in `Thresholds.impossible` (animals that cannot be where the cameras
+are, e.g. "bear": YOLO's usual name for a black cat at night) are never
+confirmed by YOLO alone, so their frames are doubtful and go to the vision
+model; and they never count, whoever names them.
+
 The rule is about *categories* (a person, an animal), not species: one
 squirrel may be "bird" to YOLO in one frame and "squirrel" to the vision
 model in the next. A category is present when it was confirmed for at least
@@ -30,6 +35,11 @@ class Thresholds:
     high: float = 0.7
     min_seconds: float = 5.0
     max_gap_s: float = 2.0
+    impossible: frozenset[str] = frozenset()  # species that can never be confirmed
+
+    def sure(self, best: dict[str, float]) -> set[str]:
+        """Labels YOLO confirms on its own in a frame (best confidence per label)."""
+        return {label for label, conf in best.items() if conf >= self.high and label not in self.impossible}
 
 
 @dataclass
@@ -121,7 +131,7 @@ def aggregate(
     for frame in frames:
         sampled += 1
         best = frame.best_by_label()
-        sure = {label for label, conf in best.items() if conf >= thresholds.high}
+        sure = thresholds.sure(best)
 
         for label, conf in best.items():
             s = stats.setdefault(label, LabelStats())
@@ -132,7 +142,7 @@ def aggregate(
         confirmed = dict.fromkeys(sure, False)  # label -> confirmed by vision
         if frame.vision is not None:
             checks.append(frame.vision)
-            confirmed |= dict.fromkeys(frame.vision.labels - sure, True)
+            confirmed |= dict.fromkeys(frame.vision.labels - sure - thresholds.impossible, True)
 
         for label, by_vision in confirmed.items():
             s = stats.setdefault(label, LabelStats())
@@ -185,6 +195,7 @@ class RunWatch:
 
     def __init__(self, thresholds: Thresholds, every_s: float):
         self.every_s = every_s
+        self.impossible = thresholds.impossible
         self.max_gap_s = thresholds.max_gap_s
         self.needed = thresholds.min_seconds - RUN_TOLERANCE * every_s
         self.runs: dict[str, tuple[float, float]] = {}  # category -> (run start, last sighting)
@@ -195,6 +206,7 @@ class RunWatch:
         labels = {label for label, conf in frame.best_by_label().items() if conf >= high}
         if frame.vision is not None:
             labels |= frame.vision.labels
+        labels -= self.impossible
         for category in {label_category(label) for label in labels}:
             start, prev = self.runs.get(category, (frame.time_s, None))
             if (

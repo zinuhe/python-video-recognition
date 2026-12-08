@@ -67,12 +67,15 @@ class VisionModel(Protocol):
     def classify(self, image: np.ndarray) -> tuple[int, list[str]]: ...
 
 
-def needs_vision(frame: FrameResult, high: float, include_empty: bool) -> bool:
-    """Doubtful = some label's best detection is below `high`."""
+def needs_vision(
+    frame: FrameResult, high: float, include_empty: bool, impossible: frozenset[str] = frozenset()
+) -> bool:
+    """Doubtful = some label's best detection is below `high`, or names an
+    impossible species (YOLO is never trusted alone with those)."""
     best = frame.best_by_label()
     if not best:
         return include_empty
-    return any(conf < high for conf in best.values())
+    return any(conf < high or label in impossible for label, conf in best.items())
 
 
 def _to_jpeg(image: np.ndarray, max_side: int) -> bytes:
@@ -240,7 +243,7 @@ def apply_vision(
     next_motion = 0.0
     for frame in frames:
         if frame.image is not None:
-            if needs_vision(frame, high, include_empty):
+            if needs_vision(frame, high, include_empty, thresholds.impossible):
                 if (earlier := answered.get(_time_key(frame.time_s))) is not None:
                     frame.vision = earlier
                 elif asker is not None:

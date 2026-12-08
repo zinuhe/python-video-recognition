@@ -35,6 +35,11 @@ video ─▶ frames (1 per second)
    animal is seen *clearly* for several seconds in a row (5 by default), with
    short gaps tolerated. Single blurry frames never count. Everything else is
    **discarded**.
+5. **Impossible animals.** YOLO knows a few animals that cannot be in a
+   backyard and tends to see them anyway (a black cat at night becomes a
+   "bear"). Species on an editable list are never confirmed by YOLO alone:
+   those frames go to the vision model, and the names never count, whoever
+   gives them.
 
 This cascade keeps runs fast: most frames never reach the slow model, and the
 slow model is only used where it adds real value. When consecutive doubtful
@@ -55,6 +60,9 @@ answer reused, which saves about a third of its calls on typical camera clips.
   from the moment of detection.
 - **Statistics** page: which species appear, on which camera, at what time of
   day (a heatmap) and how many per month, from Blink's file and folder names.
+- **Impossible animals** list on the home page (bear, cow, elephant, giraffe,
+  horse, sheep and zebra by default): add or remove names; new scans use it,
+  and the statistics leave those names out.
 - **Manual review**: give your own verdict on any video (it overrides the
   automatic one) and export the reviews as CSV, to measure accuracy and tune
   the thresholds.
@@ -129,6 +137,20 @@ vision answers already stored, so Ollama is not needed and no verdict
 changes. Videos that already have dots, and scans still running, are
 skipped, so it can be stopped and run again. `--data-dir` points it at
 another data folder, and `--limit` processes only that many videos.
+
+After adding a name to the impossible-animals list, the home page says how
+many videos already analyzed have it confirmed. To redo them with the
+current list:
+
+```bash
+uv run video-recognition-impossible
+```
+
+YOLO runs again and the stored vision answers are reused; the vision model is
+asked only about the frames that now need it (Ollama must be running for
+scans that used it). Reviews stay. `--dry-run` lists the videos without
+changing anything. On the command line, `--impossible` sets the list for one
+run (comma-separated; empty for none).
 
 ## Output
 

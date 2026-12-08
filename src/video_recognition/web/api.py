@@ -6,8 +6,18 @@ from fastapi import APIRouter, HTTPException, status
 
 from .deps import DbDep, JobDep, TrashDep, VideoDep, WorkerDep
 from .folders import list_folder
-from .models import FolderListing, JobCreate, JobOut, ReviewIn, TrashIn, TrashOut, VideoDetailOut, VideoOut
-from .services import cancel_job, queue_job, queue_recheck, trash_videos
+from .models import (
+    FolderListing,
+    ImpossibleSpecies,
+    JobCreate,
+    JobOut,
+    ReviewIn,
+    TrashIn,
+    TrashOut,
+    VideoDetailOut,
+    VideoOut,
+)
+from .services import cancel_job, queue_job, queue_recheck, set_impossible, trash_videos
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -90,3 +100,17 @@ def trash_job_videos(job: JobDep, body: TrashIn, db: DbDep, trash: TrashDep) -> 
     result = trash_videos([videos[i] for i in body.video_ids if i in videos], db, trash)
     result.skipped |= {i: "no pertenece a este análisis" for i in body.video_ids if i not in videos}
     return TrashOut(moved=result.moved, skipped=result.skipped)
+
+
+@router.get("/impossible-species")
+def read_impossible(db: DbDep) -> ImpossibleSpecies:
+    """Animals that cannot be where the cameras are: never confirmed, and YOLO's
+    sightings of them go to the vision model. New scans use this list."""
+    return ImpossibleSpecies(species=db.impossible_species())
+
+
+@router.put("/impossible-species")
+def replace_impossible(body: ImpossibleSpecies, db: DbDep) -> ImpossibleSpecies:
+    if problem := set_impossible(body.species, db):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, problem)
+    return ImpossibleSpecies(species=db.impossible_species())

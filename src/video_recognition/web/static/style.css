@@ -89,6 +89,18 @@ button {
 button.secondary { background: transparent; color: var(--bad); border: 1px solid var(--bad); padding: .2rem .7rem; }
 form.inline { display: inline; }
 form.recheck { display: flex; align-items: baseline; gap: .75rem; margin-top: .5rem; }
+.chips { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; padding: 0; margin: .6rem 0; }
+.chips form {
+  display: flex; align-items: center; gap: .1rem; padding: .1rem .2rem .1rem .65rem;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--bg);
+}
+.chip-remove {
+  background: none; color: var(--muted); padding: 0 .4rem; font-size: 1.05rem; line-height: 1.4; border-radius: 999px;
+}
+.chip-remove:hover { color: var(--bad); }
+.add-species { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.add-species .error { flex-basis: 100%; margin: 0; font-size: .9rem; }
+code { font: .85rem ui-monospace, monospace; white-space: nowrap; padding: .05rem .3rem; border-radius: 4px; background: var(--bg); }
 
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;

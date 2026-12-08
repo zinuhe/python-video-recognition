@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from .aggregate import VideoResult
-from .pipeline import Settings, find_videos, process_video, recheck_motion
+from .pipeline import IMPOSSIBLE_SPECIES, Settings, find_videos, process_video, recheck_motion
 from .vision import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, MOTION_MODEL, OllamaVision, VisionUnavailableError
 
 
@@ -75,6 +75,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         dest="vision_reuse",
         action="store_false",
         help="ask the vision model about every doubtful frame, even nearly identical ones",
+    )
+    ap.add_argument(
+        "--impossible",
+        default=",".join(IMPOSSIBLE_SPECIES),
+        help="comma-separated species that cannot be there: never confirmed, YOLO's go to the vision "
+        f"model (default {','.join(IMPOSSIBLE_SPECIES)}; empty for none)",
     )
     return ap.parse_args(argv)
 
@@ -149,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
         vision_reuse=args.vision_reuse,
         motion=args.motion,
         motion_model=args.motion_model,
+        impossible=[s for s in (part.strip().lower() for part in args.impossible.split(",")) if s],
     )
     report: dict = {
         "settings": settings.to_dict(),

@@ -19,11 +19,14 @@ from .db import Database
 from .deps import DbDep, JobDep, TrashDep, VideoDep, WorkerDep, templates
 from .models import JobCreate, Review
 from .services import (
+    NOT_ANIMALS,
     TrashResult,
+    add_impossible,
     cancel_job,
     queue_job,
     queue_recheck,
     recheck_problem,
+    remove_impossible,
     reviews_csv,
     trash_videos,
 )
@@ -46,8 +49,14 @@ def local_url(url: str | None, fallback: str) -> str:
 
 def home_context(db: Database, form: dict | None = None, errors: dict | None = None) -> dict:
     jobs = db.jobs()
+    impossible = db.impossible_species()
     return {
         "jobs": jobs,
+        "impossible": impossible,
+        # Videos analyzed before the list had their species (see web/impossible.py).
+        "impossible_pending": len(db.videos_naming(impossible)),
+        # Suggestions for the add field: names the models already used.
+        "seen_species": [s for s in db.seen_species() if s not in impossible and s not in NOT_ANIMALS],
         "defaults": Settings(),
         "form": form or {},
         "errors": errors or {},
@@ -94,6 +103,24 @@ async def create_job(request: Request, db: DbDep, worker: WorkerDep) -> Response
     unique = {r.folder: r for r in job_requests}.values()  # two spellings of one folder
     jobs = [queue_job(r, db, worker) for r in unique]
     return redirect(f"/jobs/{jobs[0].id}" if len(jobs) == 1 else "/#jobs-title")
+
+
+@router.post("/impossible", response_class=HTMLResponse)
+def add_impossible_species(request: Request, db: DbDep, species: Annotated[str, Form()] = "") -> Response:
+    if problem := add_impossible(species, db):
+        return templates.TemplateResponse(
+            request,
+            "home.html",
+            home_context(db) | {"species_value": species, "species_error": problem},
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    return redirect("/#impossible-title")
+
+
+@router.post("/impossible/remove")
+def remove_impossible_species(db: DbDep, species: Annotated[str, Form()]) -> RedirectResponse:
+    remove_impossible(species, db)
+    return redirect("/#impossible-title")
 
 
 def file_size(path: str) -> int:
@@ -225,7 +252,9 @@ def trash_selected(
 @router.get("/stats", response_class=HTMLResponse)
 def stats_page(request: Request, db: DbDep, camera: str | None = None) -> HTMLResponse:
     return templates.TemplateResponse(
-        request, "stats.html", {"stats": compute_stats(db.latest_videos(), camera or None)}
+        request,
+        "stats.html",
+        {"stats": compute_stats(db.latest_videos(), camera or None, db.impossible_species())},
     )
 
 

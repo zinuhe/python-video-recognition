@@ -219,3 +219,7 @@ class TrashIn(BaseModel):
 class TrashOut(BaseModel):
     moved: list[int]  # now in the Trash
     skipped: dict[int, str]  # video id -> why it was not moved
+
+
+class ImpossibleSpecies(BaseModel):
+    species: list[str]  # lowercase English names, as the models give them

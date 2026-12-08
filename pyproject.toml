@@ -19,6 +19,7 @@ dependencies = [
 video-recognition = "video_recognition.cli:main"
 video-recognition-web = "video_recognition.web.launcher:main"
 video-recognition-backfill = "video_recognition.web.backfill:main"
+video-recognition-impossible = "video_recognition.web.impossible:main"
 
 [dependency-groups]
 dev = [
