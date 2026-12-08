@@ -1,13 +1,14 @@
 """The statistics page: camera, hour and day from Blink paths, and counts."""
 
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
 from test_web import make_client
 
 from video_recognition.web.models import Review, Video
-from video_recognition.web.stats import NO_SPECIES, UNKNOWN, Clip, compute, parse_clip
+from video_recognition.web.stats import NO_SPECIES, UNKNOWN, Clip, compute, parse_clip, species_of
 
 ARCHIVE = "/backup/BlinkOutside/24-06/24-06-25"
 
@@ -67,3 +68,17 @@ def test_stats_page(tmp_path: Path):
         assert "raccoon · 22:00\u201322:59 · 1 video" in page
         assert "raccoon" not in client.get("/stats?camera=Patio").text
         assert client.get("/").text.count('href="/stats"') == 1
+
+
+def counted(i: int, **frames: int) -> Video:
+    v = video(i, f"{i}.mp4")
+    return replace(v, result={"labels": {name: {"frames": n} for name, n in frames.items()}})
+
+
+def test_a_species_seen_once_beside_a_main_one_is_left_out():
+    assert species_of(counted(1, dog=10, duck=1)) == ["dog"]
+    assert species_of(counted(2, dog=10, duck=2)) == ["dog", "duck"]
+    assert species_of(counted(3, cat=1)) == ["cat"]  # the only one
+    assert species_of(counted(4, cat=1, rat=1)) == ["cat", "rat"]  # no main one
+    assert species_of(counted(5, person=20, cat=1)) == ["person", "cat"]  # another category
+    assert species_of(counted(6, marmot=1, groundhog=1), aliases={"marmot": "groundhog"}) == ["groundhog"]

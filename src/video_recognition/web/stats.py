@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+from ..aggregate import label_category
 from .models import Review, Video
 
 CLIP_NAME = re.compile(r"^(\d{2})-(\d{2})-(\d{2})_(.+?)_\d+\.\w+$")
@@ -52,10 +53,22 @@ def species_of(
 ) -> list[str]:
     """Its confirmed species, each other name of one animal under the name
     `aliases` gives it; ones on the impossible list are left out (results
-    stored before the list had them may still name them)."""
+    stored before the list had them may still name them).
+
+    A species confirmed in a single frame is left out too when another one of
+    its category has more frames in the video: that is nearly always the same
+    animal named differently for a moment (a far-away dog that the vision
+    model called "duck" once, between "dog" answers)."""
     aliases = aliases or {}
-    names = (aliases.get(name, name) for name in (video.result or {}).get("labels", {}))
-    labels = list(dict.fromkeys(name for name in names if name not in impossible))
+    frames: dict[str, int] = {}
+    for name, stats in (video.result or {}).get("labels", {}).items():
+        name = aliases.get(name, name)
+        if name not in impossible:
+            frames[name] = frames.get(name, 0) + (stats.get("frames") or 0)
+    most: dict[str, int] = {}
+    for name, count in frames.items():
+        most[label_category(name)] = max(most.get(label_category(name), 0), count)
+    labels = [name for name, count in frames.items() if count != 1 or most[label_category(name)] == 1]
     return labels or [NO_SPECIES]
 
 

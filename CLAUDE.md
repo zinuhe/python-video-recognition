@@ -236,7 +236,10 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   `HH-MM-SS_<Camera>_NNN.mp4`, the day from the `YY-MM-DD` folder
   (`parse_clip`). A video counts when its final verdict is white; species are
   its `result.labels`, joined by the aliases, minus the current impossible
-  list ("sin especie" if none is left). Shows
+  list ("sin especie" if none is left), and minus a species confirmed in a
+  single frame when another of its category has more frames in that video
+  (a far dog Qwen called "duck" once between "dog" answers; on 2026-12-08 this
+  dropped ~60 such species-video pairs, e.g. cat 50 -> 37, duck 4 -> 1). Shows
   totals, a species x hour heatmap (top 10, scaled per row, server-rendered
   table with `color-mix`), a species table per camera and per-month bars;
   `?camera=` filters.
