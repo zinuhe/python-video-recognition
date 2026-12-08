@@ -21,11 +21,13 @@ from .models import JobCreate, Review
 from .services import (
     NOT_ANIMALS,
     TrashResult,
+    add_alias,
     add_impossible,
     cancel_job,
     queue_job,
     queue_recheck,
     recheck_problem,
+    remove_alias,
     remove_impossible,
     reviews_csv,
     trash_videos,
@@ -50,13 +52,16 @@ def local_url(url: str | None, fallback: str) -> str:
 def home_context(db: Database, form: dict | None = None, errors: dict | None = None) -> dict:
     jobs = db.jobs()
     impossible = db.impossible_species()
+    seen = [s for s in db.seen_species() if s not in NOT_ANIMALS]
     return {
         "jobs": jobs,
         "impossible": impossible,
         # Videos analyzed before the list had their species (see web/impossible.py).
         "impossible_pending": len(db.videos_naming(impossible)),
         # Suggestions for the add field: names the models already used.
-        "seen_species": [s for s in db.seen_species() if s not in impossible and s not in NOT_ANIMALS],
+        "seen_species": [s for s in seen if s not in impossible],
+        "all_species": seen,
+        "aliases": db.species_aliases(),
         "defaults": Settings(),
         "form": form or {},
         "errors": errors or {},
@@ -121,6 +126,29 @@ def add_impossible_species(request: Request, db: DbDep, species: Annotated[str, 
 def remove_impossible_species(db: DbDep, species: Annotated[str, Form()]) -> RedirectResponse:
     remove_impossible(species, db)
     return redirect("/#impossible-title")
+
+
+@router.post("/aliases", response_class=HTMLResponse)
+def add_species_alias(
+    request: Request,
+    db: DbDep,
+    name: Annotated[str, Form()] = "",
+    same_as: Annotated[str, Form()] = "",
+) -> Response:
+    if problem := add_alias(name, same_as, db):
+        return templates.TemplateResponse(
+            request,
+            "home.html",
+            home_context(db) | {"alias_value": (name, same_as), "alias_error": problem},
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    return redirect("/#aliases-title")
+
+
+@router.post("/aliases/remove")
+def remove_species_alias(db: DbDep, name: Annotated[str, Form()]) -> RedirectResponse:
+    remove_alias(name, db)
+    return redirect("/#aliases-title")
 
 
 def file_size(path: str) -> int:
@@ -254,7 +282,11 @@ def stats_page(request: Request, db: DbDep, camera: str | None = None) -> HTMLRe
     return templates.TemplateResponse(
         request,
         "stats.html",
-        {"stats": compute_stats(db.latest_videos(), camera or None, db.impossible_species())},
+        {
+            "stats": compute_stats(
+                db.latest_videos(), camera or None, db.impossible_species(), db.species_aliases()
+            )
+        },
     )
 
 

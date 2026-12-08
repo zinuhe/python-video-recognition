@@ -9,7 +9,7 @@ species are the labels confirmed in it.
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -47,10 +47,15 @@ def parse_clip(path: str) -> Clip:
     return Clip(name[4], hour if hour < 24 else None, day)
 
 
-def species_of(video: Video, impossible: Collection[str] = ()) -> list[str]:
-    """Its confirmed species; ones on the impossible list are left out (results
+def species_of(
+    video: Video, impossible: Collection[str] = (), aliases: Mapping[str, str] | None = None
+) -> list[str]:
+    """Its confirmed species, each other name of one animal under the name
+    `aliases` gives it; ones on the impossible list are left out (results
     stored before the list had them may still name them)."""
-    labels = [name for name in (video.result or {}).get("labels", {}) if name not in impossible]
+    aliases = aliases or {}
+    names = (aliases.get(name, name) for name in (video.result or {}).get("labels", {}))
+    labels = list(dict.fromkeys(name for name in names if name not in impossible))
     return labels or [NO_SPECIES]
 
 
@@ -91,7 +96,12 @@ class Stats:
         return max((analyzed for _, _, analyzed in self.months), default=0)
 
 
-def compute(videos: list[Video], camera: str | None = None, impossible: Collection[str] = ()) -> Stats:
+def compute(
+    videos: list[Video],
+    camera: str | None = None,
+    impossible: Collection[str] = (),
+    aliases: Mapping[str, str] | None = None,
+) -> Stats:
     """Stats over `videos` (one row per file), optionally one camera only."""
     clips = [(v, parse_clip(v.path)) for v in videos if not v.error and v.result is not None]
     cameras = Counter(c.camera for _, c in clips)
@@ -110,7 +120,7 @@ def compute(videos: list[Video], camera: str | None = None, impossible: Collecti
             month[1] += 1
         if not is_white:
             continue
-        for name in species_of(video, impossible):
+        for name in species_of(video, impossible, aliases):
             row = rows.setdefault(name, SpeciesRow(name))
             row.videos += 1
             row.by_camera[clip.camera] += 1

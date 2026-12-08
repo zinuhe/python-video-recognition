@@ -85,6 +85,40 @@
   {% endif %}
 </section>
 
+<section class="card" aria-labelledby="aliases-title">
+  <h2 id="aliases-title">Nombres del mismo animal</h2>
+  <p class="muted small">Los modelos a veces le dan dos nombres a un animal (marmot y groundhog). Estadísticas cuenta
+    el primero como si fuera el segundo. Los resultados de cada video se quedan con el nombre que dio el modelo.</p>
+  <ul class="chips" aria-label="Nombres que se juntan">
+    {% for name, same_as in aliases.items() %}
+    <li><form method="post" action="/aliases/remove">
+      <input type="hidden" name="name" value="{{ name }}">
+      <span>{{ name }} <span class="muted" aria-label="se cuenta como">→</span> {{ same_as }}</span>
+      <button class="chip-remove" aria-label="Dejar de juntar {{ name }} con {{ same_as }}" title="Quitar">×</button>
+    </form></li>
+    {% else %}
+    <li class="muted">Ninguno: cada nombre cuenta por separado.</li>
+    {% endfor %}
+  </ul>
+  {% set alias_name, alias_same_as = alias_value or ('', '') %}
+  <form method="post" action="/aliases" class="add-species" novalidate>
+    <label for="alias-name" class="visually-hidden">Otro nombre</label>
+    <input id="alias-name" name="name" list="all-species" placeholder="p. ej. marmot" autocomplete="off"
+           spellcheck="false" value="{{ alias_name }}"
+           {% if alias_error %}aria-invalid="true" aria-describedby="alias-error"{% endif %}>
+    <span class="muted">se cuenta como</span>
+    <label for="alias-same-as" class="visually-hidden">Nombre que se muestra</label>
+    <input id="alias-same-as" name="same_as" list="all-species" placeholder="p. ej. groundhog" autocomplete="off"
+           spellcheck="false" value="{{ alias_same_as }}"
+           {% if alias_error %}aria-invalid="true" aria-describedby="alias-error"{% endif %}>
+    <datalist id="all-species">
+      {% for species in all_species %}<option value="{{ species }}">{% endfor %}
+    </datalist>
+    <button type="submit" class="secondary-btn">Juntar</button>
+    {% if alias_error %}<p id="alias-error" class="error">{{ alias_error }}</p>{% endif %}
+  </form>
+</section>
+
 <dialog id="picker" aria-labelledby="picker-title">
   <form method="dialog" class="picker">
     <header>

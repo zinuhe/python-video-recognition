@@ -12,12 +12,13 @@ from .models import (
     JobCreate,
     JobOut,
     ReviewIn,
+    SpeciesAliases,
     TrashIn,
     TrashOut,
     VideoDetailOut,
     VideoOut,
 )
-from .services import cancel_job, queue_job, queue_recheck, set_impossible, trash_videos
+from .services import cancel_job, queue_job, queue_recheck, set_aliases, set_impossible, trash_videos
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -114,3 +115,17 @@ def replace_impossible(body: ImpossibleSpecies, db: DbDep) -> ImpossibleSpecies:
     if problem := set_impossible(body.species, db):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, problem)
     return ImpossibleSpecies(species=db.impossible_species())
+
+
+@router.get("/species-aliases")
+def read_aliases(db: DbDep) -> SpeciesAliases:
+    """Other names of one animal (e.g. marmot -> groundhog): the statistics
+    count them under the second name."""
+    return SpeciesAliases(aliases=db.species_aliases())
+
+
+@router.put("/species-aliases")
+def replace_aliases(body: SpeciesAliases, db: DbDep) -> SpeciesAliases:
+    if problem := set_aliases(body.aliases, db):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, problem)
+    return SpeciesAliases(aliases=db.species_aliases())

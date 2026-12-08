@@ -64,6 +64,9 @@ answer reused, which saves about a third of its calls on typical camera clips.
 - **Impossible animals** list on the home page (bear, cow, elephant, giraffe,
   horse, sheep and zebra by default): add or remove names; new scans use it,
   and the statistics leave those names out.
+- **Names of one animal**: the models sometimes give one animal two names
+  (marmot and groundhog). A list on the home page joins them, and the
+  statistics count each video once under the main name.
 - **Manual review**: give your own verdict on any video (it overrides the
   automatic one) and export the reviews as CSV, to measure accuracy and tune
   the thresholds.

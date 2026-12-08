@@ -113,6 +113,48 @@ def set_impossible(names: list[str], db: Database) -> str | None:
     return None
 
 
+# --- other names of one animal -----------------------------------------------
+
+
+def add_alias(name: str, same_as: str, db: Database) -> str | None:
+    """Show `name` under `same_as` from now on; returns why not, or None.
+    Names already shown under `name` move to `same_as` too."""
+    name, same_as = normalize_species(name), normalize_species(same_as)
+    for value in (name, same_as):
+        if problem := species_problem(value):
+            return problem
+    if name == same_as:
+        return "Son el mismo nombre"
+    aliases = db.species_aliases()
+    if name in aliases:
+        return f"{name} ya se junta con {aliases[name]}; quítalo primero para cambiarlo"
+    if same_as in aliases:
+        return f"{same_as} ya se junta con {aliases[same_as]}: júntalo con {aliases[same_as]}"
+    aliases = {other: same_as if shown == name else shown for other, shown in aliases.items()}
+    db.set_species_aliases({**aliases, name: same_as})
+    return None
+
+
+def remove_alias(name: str, db: Database) -> None:
+    name = normalize_species(name)
+    db.set_species_aliases({k: v for k, v in db.species_aliases().items() if k != name})
+
+
+def set_aliases(aliases: dict[str, str], db: Database) -> str | None:
+    """Replace every alias; returns the first problem, or None once saved."""
+    clean = {normalize_species(k): normalize_species(v) for k, v in aliases.items()}
+    for name, same_as in clean.items():
+        for value in (name, same_as):
+            if problem := species_problem(value):
+                return f"{value or '(vacío)'}: {problem}"
+        if name == same_as:
+            return f"{name}: son el mismo nombre"
+        if same_as in clean:
+            return f"{name} → {same_as}: {same_as} ya se junta con {clean[same_as]}"
+    db.set_species_aliases(clean)
+    return None
+
+
 def reviews_csv(db: Database) -> str:
     out = io.StringIO()
     writer = csv.writer(out)

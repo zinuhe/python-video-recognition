@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from ..pipeline import IMPOSSIBLE_SPECIES
-from .models import Job, JobStatus, Review, Video
+from .models import DEFAULT_ALIASES, Job, JobStatus, Review, Video
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -300,4 +300,18 @@ class Database:
                 "INSERT INTO preferences (key, value) VALUES ('impossible', ?) "
                 "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
                 (json.dumps(sorted(set(species))),),
+            )
+
+    def species_aliases(self) -> dict[str, str]:
+        """Other names of one animal: name -> the name it is shown under."""
+        with self._connect() as db:
+            row = db.execute("SELECT value FROM preferences WHERE key = 'aliases'").fetchone()
+        return json.loads(row["value"]) if row else dict(DEFAULT_ALIASES)
+
+    def set_species_aliases(self, aliases: dict[str, str]) -> None:
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO preferences (key, value) VALUES ('aliases', ?) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                (json.dumps(dict(sorted(aliases.items()))),),
             )

@@ -31,6 +31,18 @@ class Review(StrEnum):
     DISCARDED = "discarded"  # there is not
 
 
+# Names the models give one animal; the statistics show them under the second.
+# Editable on the home page.
+DEFAULT_ALIASES = {
+    "bunny": "rabbit",
+    "kitten": "cat",
+    "marmot": "groundhog",
+    "possum": "opossum",
+    "puppy": "dog",
+    "woodchuck": "groundhog",
+}
+
+
 # --- stored rows ----------------------------------------------------------
 
 
@@ -223,3 +235,7 @@ class TrashOut(BaseModel):
 
 class ImpossibleSpecies(BaseModel):
     species: list[str]  # lowercase English names, as the models give them
+
+
+class SpeciesAliases(BaseModel):
+    aliases: dict[str, str]  # other name -> the name it is shown under, e.g. marmot -> groundhog

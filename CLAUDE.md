@@ -222,12 +222,21 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   lowercase English names, no people). `queue_job` copies it into each new
   job's settings. The home page counts stored videos that still confirm a
   listed species (`db.videos_naming`) and shows the command that redoes them.
+- Names of one animal: `preferences` key `aliases` (JSON other name -> main
+  name; default `models.DEFAULT_ALIASES` until edited), chips on the home page
+  (`POST /aliases` with `name`/`same_as`, `/aliases/remove`; API
+  `GET/PUT /api/species-aliases`). Display only: stats count a video once
+  under the main name (`stats.species_of`); stored results keep the model's
+  names. No chains: `add_alias` refuses a main name that is itself an alias
+  and moves names joined into the new alias along with it. In the data then
+  (2026-12-08) only marmot/groundhog were truly one animal; rat/mouse,
+  duck/bird and rodent are left apart on purpose.
 - `stats.py` + `/stats` ("Estadísticas" in the nav): over `db.latest_videos()`
   (each path once, newest job). Camera and hour come from Blink's file name
   `HH-MM-SS_<Camera>_NNN.mp4`, the day from the `YY-MM-DD` folder
   (`parse_clip`). A video counts when its final verdict is white; species are
-  its `result.labels` minus the current impossible list ("sin especie" if none
-  is left). Shows
+  its `result.labels`, joined by the aliases, minus the current impossible
+  list ("sin especie" if none is left). Shows
   totals, a species x hour heatmap (top 10, scaled per row, server-rendered
   table with `color-mix`), a species table per camera and per-month bars;
   `?camera=` filters.
