@@ -10,6 +10,7 @@ from fastapi.templating import Jinja2Templates
 from .db import Database
 from .models import Job, Video
 from .services import TrashFunction
+from .stats import clip_date
 from .worker import Worker
 
 HERE = Path(__file__).parent
@@ -116,5 +117,6 @@ templates.env.globals["static_url"] = static_url
 templates.env.filters["short_datetime"] = short_datetime
 templates.env.filters["clock"] = clock
 templates.env.filters["hour_range"] = hour_range
+templates.env.filters["clip_date"] = clip_date
 templates.env.filters["duration"] = duration
 templates.env.filters["lane_segments"] = lane_segments

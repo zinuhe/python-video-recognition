@@ -36,6 +36,11 @@ MONTH_ABBR = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oc
 CELL_DAYS = 10  # days listed in a heatmap cell's card; the rest are counted
 
 
+def clip_date(day: date | None) -> str:
+    """2024-Feb-10: the year, the month in three letters, the day."""
+    return f"{day.year}-{MONTH_ABBR[day.month - 1].capitalize()}-{day.day:02d}" if day else ""
+
+
 def day_label(day: date) -> str:
     """Sábado 5 jul (the year is the card's heading)."""
     return f"{WEEKDAYS[day.weekday()]} {day.day} {MONTH_ABBR[day.month - 1]}"

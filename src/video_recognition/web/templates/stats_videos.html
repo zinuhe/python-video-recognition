@@ -14,18 +14,18 @@
 <section class="card">
   <p class="small"><a href="/stats{% if camera %}?camera={{ camera | urlencode }}{% endif %}">← Estadísticas</a></p>
   <h1>{{ name }}{% if hour is not none %} · {{ hour | hour_range }}{% endif %}{% if camera %} · {{ camera }}{% endif %}</h1>
-  <p class="muted small"><span data-count>{{ videos | length }}</span> video<span data-plural>{{ "s" if videos | length != 1 }}</span> con {{ name }}
+  <p class="muted small"><span data-count="white">{{ videos | length }}</span> video<span data-plural="white">{{ "s" if videos | length != 1 }}</span> con {{ name }}
     {%- if hour is not none %} a esa hora{% endif %}{% if camera %} en {{ camera }}{% endif %},
     del más reciente al más antiguo.</p>
 </section>
 {% if videos %}
   {{ detection_legend("La barra bajo cada video es su duración: arriba personas, abajo animales. "
     ~ "Un punto o una línea abre el video donde empieza.") }}
-  <ul class="grid">
+  <ul class="grid" data-keeps="white">
     {% for video in videos %}
     {% set clip = clips[video.id] %}
     {{ video_tile(video, every_s.get(video.job_id, 1.0), back,
-                  caption=(clip.day.isoformat() if clip.day else "") ~ " · " ~ clip.camera, inplace=true) }}
+                  caption=(clip.day | clip_date) ~ " · " ~ clip.camera, inplace=true, any_trash=true) }}
     {% endfor %}
   </ul>
 {% else %}

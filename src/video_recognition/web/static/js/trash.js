@@ -15,13 +15,15 @@ function formatSize(bytes) {
 
 const bulkForm = document.querySelector("[data-bulk-trash]");
 if (bulkForm) {
-  const boxes = [...document.querySelectorAll('input[name="video_ids"][form="bulk-trash"]')];
+  // Read each time: inplace.js removes tiles (and their boxes) from the grid.
+  const allBoxes = () => [...document.querySelectorAll('input[name="video_ids"][form="bulk-trash"]')];
   const selectAll = bulkForm.querySelector("[data-select-all]");
   const submit = bulkForm.querySelector("[data-bulk-submit]");
   const countLabel = bulkForm.querySelector("[data-selected-count]");
 
-  const selected = () => boxes.filter((box) => box.checked);
+  const selected = () => allBoxes().filter((box) => box.checked);
   const refresh = () => {
+    const boxes = allBoxes();
     const chosen = selected();
     submit.disabled = chosen.length === 0;
     countLabel.textContent = chosen.length ? `(${chosen.length})` : "";
@@ -31,10 +33,11 @@ if (bulkForm) {
   };
 
   selectAll.addEventListener("change", () => {
-    for (const box of boxes) box.checked = selectAll.checked;
+    for (const box of allBoxes()) box.checked = selectAll.checked;
     refresh();
   });
-  for (const box of boxes) box.addEventListener("change", refresh);
+  for (const box of allBoxes()) box.addEventListener("change", refresh);
+  document.addEventListener("tiles-changed", refresh);
   bulkForm.addEventListener("submit", (event) => {
     const chosen = selected();
     const bytes = chosen.reduce((sum, box) => sum + Number(box.dataset.size || 0), 0);

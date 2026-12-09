@@ -168,7 +168,9 @@ def job_page(
     tab: Tab = "white",
     trashed: int | None = None,
     not_trashed: int | None = None,
+    moved: int | None = None,
 ) -> HTMLResponse:
+    """`moved` is a video just trashed from its tile (without JS)."""
     videos = db.videos(job.id)
     groups = {
         name: [v for v in videos if v.tab == name] for name in ("white", "discarded", "errors", "deleted")
@@ -187,6 +189,7 @@ def job_page(
             "corrected": sum(v.corrected for v in reviewed),
             "trashed": trashed,
             "not_trashed": not_trashed,
+            "moved": next((v for v in groups["deleted"] if v.id == moved), None),
             "recheck_pending": pending,
             "can_recheck": recheck_problem(job, pending) is None,
             "defaults_motion_model": Settings().motion_model,
@@ -281,18 +284,22 @@ def trash_one(
     db: DbDep,
     trash: TrashDep,
     video_page: Annotated[bool, Form()] = False,
+    any_verdict: Annotated[bool, Form()] = False,
     next_url: Annotated[str | None, Form(alias="next")] = None,
 ) -> RedirectResponse:
-    """Three buttons post here. A job grid's trash icon: a discarded video,
-    then back to that tab. The video page's (`video_page`): any verdict, then
-    on to the next video, or the previous one, or the job when it was the
-    last. A statistics list's icon (`next`): any verdict, then back there.
-    The last two ask first in the browser when the video is not discarded."""
+    """Trash icons and buttons post here. With `next` (a job grid or a
+    statistics list) it returns there with `?moved=`, or answers 409 when the
+    video was not moved (inplace.js reads that). The video page's button
+    (`video_page`) goes on to the next video, or the previous one, or the job
+    when it was the last. Only discarded videos, unless `video_page` or
+    `any_verdict` (a statistics list): those ask first in the browser when the
+    video is not discarded. With neither field, the old grid form: back to
+    the discarded tab with a count."""
     if not (video_page or next_url):
         return trash_redirect(video.job_id, trash_videos([video], db, trash))
     prev_id, next_id = neighbours(db, video)
     tab = video.tab
-    result = trash_videos([video], db, trash, any_verdict=True)
+    result = trash_videos([video], db, trash, any_verdict=video_page or any_verdict)
     if video.id in result.skipped:
         raise HTTPException(status.HTTP_409_CONFLICT, result.skipped[video.id])
     if next_url and not video_page:

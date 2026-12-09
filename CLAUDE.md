@@ -206,19 +206,27 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   ones too; trash.js asks first (`data-confirm`) when it is not discarded.
   It then opens the next video (else the previous, else the job's tab) with
   `?moved=` for the flash (`views.neighbours`). The statistics lists
-  (`stats_videos.html`) have the same for each tile: `video_tile(inplace=true)`
-  sends the list's URL as `next`, and the route returns there with `?moved=`
-  (`local_url`, so only this site). With JS, `inplace.js` sends the tile's
-  forms (trash and review, `data-inplace`) by `fetch(..., {redirect:
-  "manual"})`: an `opaqueredirect` is success. The page keeps its scroll
-  position (the user works down long lists): a trashed video, a "No hay", or
-  clearing a review whose automatic verdict (`data-auto`) is discarded
-  removes the tile and drops `[data-count]`; "Sí hay" redraws the button and
-  the "confirmado a mano" note. A `.toast` says what happened; focus goes to
-  the next tile. Build the `FormData` before disabling the buttons (a
-  disabled submitter's value is not sent). The job grids, bulk form and API stay
+  (`stats_videos.html`) have the same for each tile
+  (`video_tile(inplace=true, any_trash=true)`: form fields `next` and
+  `any_verdict`). With `next` the route returns there with `?moved=` (the job
+  page and the lists show it without JS) or answers 409 when nothing moved;
+  `local_url` keeps it on this site. The job grids, bulk form and API stay
   discarded-only. Trashed videos do not count in the statistics, white
   or discarded (`stats.compute` skips `deleted_at`; user's choice).
+- In-place tile buttons (`static/js/inplace.js`, job tabs and statistics
+  lists, forms marked `data-inplace`): reviews and trash icons go by
+  `fetch(..., {redirect: "manual"})`, an `opaqueredirect` is success, so the
+  page keeps its scroll position (the user works down long grids). The grid's
+  `data-keeps` is the verdict its tiles have; a video whose verdict changes
+  (review, or a cleared review falling back to `data-auto`) or that is
+  trashed leaves it, and `[data-count="<verdict>"]` (tab labels, the list's
+  heading, with `data-plural`) move by one. Otherwise the buttons and the
+  "confirmado / corregido a mano" note are redrawn as the template would. A
+  `.toast` says what happened (red on failure, tile untouched); focus goes
+  to the next tile; `tiles-changed` makes trash.js recount the bulk
+  selection. Build the `FormData` before disabling the buttons (a disabled
+  submitter's value is not sent). The job header's "revisados a mano"
+  numbers update on the next load.
 - `db.py` — plain sqlite3, one connection per call (WAL), returns the
   dataclasses. `update_job`/`add_video` only accept whitelisted columns.
   Video files are served only by id (paths the worker stored), with range
@@ -263,7 +271,8 @@ plain form POST answered with a 303 redirect, so pages work without JS;
 - `stats.py` + `/stats` ("Estadísticas" in the nav): over `db.latest_videos()`
   (each path once, newest job). Camera and hour come from Blink's file name
   `HH-MM-SS_<Camera>_NNN.mp4`, the day from the `YY-MM-DD` folder
-  (`parse_clip`). Trashed videos are left out entirely. A video counts when
+  (`parse_clip`; tiles show it as `clip_date`: 2024-Feb-10, Spanish month
+  abbreviations). Trashed videos are left out entirely. A video counts when
   its final verdict is white; species are
   its `result.labels`, joined by the aliases, minus the current impossible
   list ("sin especie" if none is left), and minus a species confirmed in a

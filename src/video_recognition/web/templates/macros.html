@@ -1,5 +1,7 @@
 {# The user's verdict: is there a person or an animal? It overrides the
    automatic one and moves the video to that list; pressing it again clears it. #}
+{# `inplace`: inplace.js sends it without reloading the page (data-auto is the
+   automatic verdict, which a cleared review falls back to). #}
 {% macro review_buttons(video, next_url, inplace=false) -%}
 <form method="post" action="/videos/{{ video.id }}/review" class="review"
   {%- if inplace %} data-inplace data-auto="{{ 'white' if video.white else 'discarded' }}"{% endif %}>
@@ -29,20 +31,21 @@
 
 
 {# Move one discarded video to the Trash. #}
-{# `video_page` (the video page's button) or `back` (a statistics list, the
-   page to return to): any verdict, and it asks first when the video is not
-   discarded (data-confirm). With `back`, inplace.js sends it in the
+{# `video_page` (the video page's button) or `any_verdict` (a statistics list)
+   may trash a video that is not discarded, and ask first (data-confirm).
+   `back` is the page to return to: inplace.js sends the form in the
    background and removes the tile, so the page keeps its place
    (data-inplace); without JS the form returns to `back`. #}
-{% macro trash_button(video, label=false, video_page=false, back=none) -%}
+{% macro trash_button(video, label=false, video_page=false, back=none, any_verdict=false) -%}
 <form method="post" action="/videos/{{ video.id }}/trash" class="trash"
   {%- if back %} data-inplace{% endif %}
-  {%- if (video_page or back) and not video.can_trash %} data-confirm="
+  {%- if (video_page or any_verdict) and not video.can_trash %} data-confirm="
   {%- if video.tab == 'white' %}Este video es white ({{ video.summary }}).{% else %}Este video no está en Descartados.{% endif %}
   {{- ' ' }}¿Moverlo a la papelera?
 Se puede recuperar desde la Papelera del Finder."{% endif %}>
   {% if video_page %}<input type="hidden" name="video_page" value="true">{% endif %}
   {% if back %}<input type="hidden" name="next" value="{{ back }}">{% endif %}
+  {% if any_verdict %}<input type="hidden" name="any_verdict" value="true">{% endif %}
   <button class="icon danger" title="Mover a la papelera" aria-label="Mover {{ video.name }} a la papelera">🗑{% if label %} Mover a la papelera{% endif %}</button>
 </form>
 {%- endmacro %}
@@ -102,10 +105,11 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
 {# One video in a grid: thumbnail (hover preview), detection bar, name and
    review buttons. With `trashing`, a checkbox for the bulk-trash form, its
    size and a trash button; `caption` is an extra line (e.g. the day). #}
-{# `trashing`: the discarded tab (checkbox, size, trash icon). `inplace`: a
-   statistics list, where the review buttons and a trash icon for any verdict
-   are sent by inplace.js without reloading (both return to `next_url`). #}
-{% macro video_tile(video, every_s, next_url, trashing=false, size=0, caption=none, inplace=false) -%}
+{# `trashing`: the discarded tab (checkbox, size, trash icon). `inplace`: the
+   review buttons and the trash icon are sent by inplace.js without reloading
+   (both return to `next_url` without JS). `any_trash`: a statistics list,
+   with a trash icon for any verdict. #}
+{% macro video_tile(video, every_s, next_url, trashing=false, size=0, caption=none, inplace=false, any_trash=false) -%}
 <li class="tile" {% if video.review %}data-review="{{ video.review }}"{% endif %}>
   {% if trashing %}
   <label class="pick" title="Marcar para borrar">
@@ -127,8 +131,8 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
   </div>
   <div class="actions">
     {{ review_buttons(video, next_url, inplace) }}
-    {% if trashing %}{{ trash_button(video) }}
-    {% elif inplace %}{{ trash_button(video, back=next_url) }}{% endif %}
+    {% if trashing %}{{ trash_button(video, back=next_url if inplace else none) }}
+    {% elif any_trash %}{{ trash_button(video, back=next_url, any_verdict=true) }}{% endif %}
   </div>
 </li>
 {%- endmacro %}

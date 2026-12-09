@@ -1,14 +1,22 @@
-// On a statistics list the tile buttons (review and trash) are sent in the
-// background, so the page keeps its place: going down a long list is what
-// that page is for. Without JS each form still works and reloads the list.
-// Success is the route's redirect back (an "opaqueredirect" with
-// redirect: "manual"); anything else is an error and the tile stays as it was.
-// A short note at the bottom of the window says what happened.
+// On a job's tabs and on a statistics list the tile buttons (review and
+// trash) are sent in the background, so the page keeps its place: going down
+// a long grid is what those pages are for. Without JS each form still works
+// and reloads the page. Success is the route's redirect back (an
+// "opaqueredirect" with redirect: "manual"); anything else is an error and the
+// tile stays as it was. A short note at the bottom of the window says what
+// happened.
+//
+// The grid's data-keeps is the verdict its tiles have (a job tab: "white" or
+// "discarded"; a statistics list: "white"). A video whose verdict changes, or
+// that goes to the Trash, leaves the grid; [data-count="<verdict>"] are the
+// counts to keep right (tab labels, the list's heading).
 
 const HINTS = {
   white: "Hay una persona o un animal: va a White",
   discarded: "No hay ni persona ni animal: va a Descartados",
 };
+const ANSWERS = { white: "«Sí hay»", discarded: "«No hay»" };
+const PLACES = { white: "White", discarded: "Descartados" };
 let toast;
 let toastTimer;
 
@@ -37,28 +45,32 @@ async function send(form, body) {
   }
 }
 
-function countDown() {
-  const count = document.querySelector("[data-count]");
-  if (!count) return;
-  const left = Number(count.textContent) - 1;
-  count.textContent = left;
-  const plural = document.querySelector("[data-plural]");
-  if (plural) plural.textContent = left === 1 ? "" : "s";
+function addTo(verdict, step) {
+  for (const count of document.querySelectorAll(`[data-count="${verdict}"]`)) {
+    const n = Number(count.textContent) + step;
+    count.textContent = n;
+    const plural = document.querySelector(`[data-plural="${verdict}"]`);
+    if (plural) plural.textContent = n === 1 ? "" : "s";
+  }
 }
 
-// The video left the list: the next tile takes its place (and the focus).
-function drop(tile, message) {
+// The video left the grid (to `to`, another verdict, or the Trash): the next
+// tile takes its place, and the focus.
+function drop(tile, message, to = null) {
+  const grid = tile.closest("[data-keeps]");
   const after = tile.nextElementSibling || tile.previousElementSibling;
   tile.remove();
-  countDown();
+  addTo(grid.dataset.keeps, -1);
+  if (to) addTo(to, 1);
+  document.dispatchEvent(new Event("tiles-changed")); // trash.js: the bulk selection
   say(message);
   if (after) after.querySelector(".name")?.focus({ preventScroll: true });
-  else window.location.reload(); // the list is empty: show its own message
+  else window.location.reload(); // the grid is empty: show the page's own message
 }
 
 const nameOf = (tile) => tile.querySelector(".name").textContent;
 
-for (const form of document.querySelectorAll(".tile form.trash[data-inplace]")) {
+for (const form of document.querySelectorAll("[data-keeps] .tile form.trash[data-inplace]")) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (form.dataset.confirm && !confirm(form.dataset.confirm)) return;
@@ -75,15 +87,38 @@ for (const form of document.querySelectorAll(".tile form.trash[data-inplace]")) 
   });
 }
 
-// The list holds videos with a person or an animal: a review that makes the
-// verdict "no" takes the video out; one that keeps it in redraws the buttons
-// and the note as the page would.
-for (const form of document.querySelectorAll(".tile form.review[data-inplace]")) {
+// Redraw the buttons and the note as the page would after `review` (null: none).
+function redraw(form, tile, review) {
+  for (const button of form.querySelectorAll("button")) {
+    const kind = button.classList.contains("white") ? "white" : "discarded";
+    const on = kind === review;
+    button.value = on ? "clear" : kind;
+    button.setAttribute("aria-pressed", String(on));
+    button.title = HINTS[kind] + (on ? " (pulsa otra vez para quitarlo)" : "");
+  }
+  tile.querySelector(".meta .note")?.remove();
+  if (review) {
+    const auto = form.dataset.auto;
+    const note = document.createElement("span");
+    note.className = review === auto ? "note confirmed" : "note corrected";
+    note.textContent =
+      review === auto
+        ? "confirmado a mano"
+        : `corregido a mano · el sistema dijo ${auto === "white" ? "white" : "descartado"}`;
+    tile.querySelector(".meta").append(note);
+    tile.dataset.review = review;
+  } else {
+    delete tile.dataset.review;
+  }
+}
+
+for (const form of document.querySelectorAll("[data-keeps] .tile form.review[data-inplace]")) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = event.submitter;
     if (!button) return;
     const tile = form.closest(".tile");
+    const keeps = tile.closest("[data-keeps]").dataset.keeps;
     const buttons = [...form.querySelectorAll("button")];
     const body = new FormData(form, button);
     for (const b of buttons) b.disabled = true;
@@ -93,32 +128,14 @@ for (const form of document.querySelectorAll(".tile form.review[data-inplace]"))
       say(`No se pudo guardar la revisión de ${nameOf(tile)}.`, true);
       return;
     }
-    const value = button.value;
-    const verdict = value === "clear" ? form.dataset.auto : value;
-    if (verdict !== "white") {
-      drop(
-        tile,
-        value === "clear"
-          ? `${nameOf(tile)}: revisión quitada. El sistema lo había descartado, así que sale de la lista.`
-          : `${nameOf(tile)}: «No hay». Pasa a Descartados y sale de la lista.`,
-      );
+    const review = button.value === "clear" ? null : button.value;
+    const verdict = review ?? form.dataset.auto;
+    if (verdict !== keeps) {
+      const why = review ? ANSWERS[review] : "Revisión quitada";
+      drop(tile, `${nameOf(tile)}: ${why}. Pasa a ${PLACES[verdict]}.`, verdict);
       return;
     }
-    const on = value === "white";
-    const yes = form.querySelector("button.white");
-    yes.value = on ? "clear" : "white";
-    yes.setAttribute("aria-pressed", String(on));
-    yes.title = HINTS.white + (on ? " (pulsa otra vez para quitarlo)" : "");
-    tile.querySelector(".meta .note")?.remove();
-    if (on) {
-      const note = document.createElement("span");
-      note.className = "note confirmed";
-      note.textContent = "confirmado a mano";
-      tile.querySelector(".meta").append(note);
-      tile.dataset.review = "white";
-    } else {
-      delete tile.dataset.review;
-    }
-    say(on ? `${nameOf(tile)}: confirmado «Sí hay».` : `${nameOf(tile)}: revisión quitada.`);
+    redraw(form, tile, review);
+    say(review ? `${nameOf(tile)}: confirmado ${ANSWERS[review]}.` : `${nameOf(tile)}: revisión quitada.`);
   });
 }

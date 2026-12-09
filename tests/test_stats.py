@@ -14,6 +14,7 @@ from video_recognition.web.stats import (
     UNKNOWN,
     Clip,
     Stats,
+    clip_date,
     compute,
     day_label,
     parse_clip,
@@ -117,7 +118,7 @@ def test_a_heatmap_cell_opens_its_videos(tmp_path: Path):
         assert "<h1>raccoon · 22:00" in cell
         assert "22-10-00_Pool_001.mp4" in cell and "22-40-00_Patio_002.mp4" in cell
         assert "23-00-00_Pool_003.mp4" not in cell
-        assert "2024-06-25 · Pool" in cell
+        assert "2024-Jun-25 · Pool" in cell  # the month in three letters
         assert 'name="next" value="/stats/videos?species=raccoon&amp;hour=22"' in cell
 
         patio = client.get("/stats/videos", params={"species": "raccoon", "hour": 22, "camera": "Patio"}).text
@@ -186,11 +187,15 @@ def test_species_table_counts_open_their_videos(tmp_path: Path):
         listing = client.get("/stats/videos", params={"species": "raccoon"}).text
         assert (
             "<h1>raccoon</h1>" in listing
-            and "<span data-count>3</span> video<span data-plural>s</span> con raccoon," in listing
+            and '<span data-count="white">3</span> video<span data-plural="white">s</span> con raccoon,'
+            in listing
         )
         pool = client.get("/stats/videos", params={"species": "raccoon", "camera": "Pool"}).text
         assert "<h1>raccoon · Pool</h1>" in pool and "03-00-00_Patio_003.mp4" not in pool
-        assert "<span data-count>2</span> video<span data-plural>s</span> con raccoon en Pool," in pool
+        assert (
+            '<span data-count="white">2</span> video<span data-plural="white">s</span> con raccoon en Pool,'
+            in pool
+        )
 
 
 def test_trashed_videos_do_not_count(tmp_path: Path):
@@ -233,19 +238,36 @@ def test_a_statistics_list_can_trash_its_videos(tmp_path: Path):
         assert listing.count(f'name="next" value="{back.replace("&", "&amp;")}"') == 4  # review + trash
         assert "Este video es white (animal 6 s · fox). ¿Moverlo a la papelera?" in listing  # asks first
         assert listing.count("data-inplace") == 4  # review and trash forms: inplace.js keeps the page's place
+        assert listing.count('name="any_verdict" value="true"') == 2 and 'data-keeps="white"' in listing
         assert listing.count('data-auto="white"') == 2
-        assert "<span data-count>2</span> video<span data-plural>s</span> con fox" in listing
+        assert '<span data-count="white">2</span> video<span data-plural="white">s</span> con fox' in listing
 
-        r = client.post(f"/videos/{a}/trash", data={"next": back}, follow_redirects=False)
+        assert (
+            client.post(f"/videos/{a}/trash", data={"next": back}).status_code == 409
+        )  # white: needs any_verdict
+        r = client.post(
+            f"/videos/{a}/trash", data={"next": back, "any_verdict": "true"}, follow_redirects=False
+        )
         assert r.headers["location"] == f"{back}&moved={a}"
         assert moved == [day / "04-10-00_Pool_001.mp4"]
         after = client.get(r.headers["location"]).text
         assert "04-10-00_Pool_001.mp4</a> movido a la papelera" in after
         assert (
-            "<span data-count>1</span> video<span data-plural></span> con fox en Pool," in after
+            '<span data-count="white">1</span> video<span data-plural="white"></span> con fox en Pool,'
+            in after
             and f"/videos/{b}" in after
         )
 
         # only pages of this site
-        r = client.post(f"/videos/{b}/trash", data={"next": "https://example.com/x"}, follow_redirects=False)
+        r = client.post(
+            f"/videos/{b}/trash",
+            data={"next": "https://example.com/x", "any_verdict": "true"},
+            follow_redirects=False,
+        )
         assert r.headers["location"] == f"/stats?moved={b}"
+
+
+def test_clip_dates_show_the_month_in_three_letters():
+    assert clip_date(date(2024, 2, 10)) == "2024-Feb-10"
+    assert clip_date(date(2025, 8, 3)) == "2025-Ago-03"
+    assert clip_date(None) == ""

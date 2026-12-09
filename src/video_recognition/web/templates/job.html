@@ -5,6 +5,7 @@
 <script type="module" src="{{ static_url('js/job.js') }}"></script>
 <script type="module" src="{{ static_url('js/trash.js') }}"></script>
 <script type="module" src="{{ static_url('js/preview.js') }}"></script>
+<script type="module" src="{{ static_url('js/inplace.js') }}"></script>
 {% endblock %}
 {% block content %}
 <section class="card job-head">
@@ -45,13 +46,17 @@
 <nav class="tabs" aria-label="Resultados">
   {% for name, label in [("white", "White"), ("discarded", "Descartados"), ("errors", "Errores")] %}
     {% if name != "errors" or groups.errors %}
-    <a href="?tab={{ name }}" {% if tab == name %}aria-current="page"{% endif %}>{{ label }} ({{ groups[name] | length }})</a>
+    <a href="?tab={{ name }}" {% if tab == name %}aria-current="page"{% endif %}>{{ label }} (<span data-count="{{ name }}">{{ groups[name] | length }}</span>)</a>
     {% endif %}
   {% endfor %}
 </nav>
 
 {% set next_url = "/jobs/%d?tab=%s" | format(job.id, tab) %}
 {% set trashing = tab == "discarded" %}
+{% if moved %}
+<p class="flash" role="status">{{ moved.name }} movido a la papelera.
+  Se puede recuperar desde la Papelera del Finder.</p>
+{% endif %}
 {% if trashed is not none %}
 <p class="flash" role="status">
   {{ trashed }} video{{ "s" if trashed != 1 }} movido{{ "s" if trashed != 1 }} a la papelera.
@@ -78,9 +83,10 @@
   {% endif %}
   {{ detection_legend("La barra bajo cada video es su duración: arriba personas, abajo animales. "
     ~ "Fotogramas seguidos forman una línea; un punto o una línea abre el video donde empieza.") }}
-  <ul class="grid">
+  {# A tile whose verdict stops being this tab's leaves it in place (inplace.js). #}
+  <ul class="grid" data-keeps="{{ tab }}">
     {% for video in groups[tab] %}
-    {{ video_tile(video, job.settings.every_s, next_url, trashing, sizes.get(video.id, 0)) }}
+    {{ video_tile(video, job.settings.every_s, next_url, trashing, sizes.get(video.id, 0), inplace=true) }}
     {% endfor %}
   </ul>
 {% endif %}

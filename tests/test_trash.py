@@ -171,6 +171,26 @@ def test_the_last_video_of_a_job_goes_back_to_its_tab(client, trash):
     assert r.headers["location"] == "/jobs/1?tab=white&trashed=1&not_trashed=0"
 
 
+def test_job_tabs_send_their_tile_buttons_in_place(client, trash, folder):
+    discarded = client.get("/jobs/1?tab=discarded").text
+    assert 'data-keeps="discarded"' in discarded
+    assert discarded.count("data-inplace") == 4  # review and trash forms of the two tiles
+    assert 'name="next" value="/jobs/1?tab=discarded"' in discarded
+    assert "any_verdict" not in discarded and "data-confirm" not in discarded  # discarded only, no question
+    assert '(<span data-count="white">1</span>)' in discarded
+
+    b = video_id(client, "b_empty.mp4")
+    r = client.post(f"/videos/{b}/trash", data={"next": "/jobs/1?tab=discarded"}, follow_redirects=False)
+    assert r.headers["location"] == f"/jobs/1?tab=discarded&moved={b}"
+    assert trash.moved == [folder / "b_empty.mp4"]
+    assert "b_empty.mp4 movido a la papelera" in client.get(r.headers["location"]).text  # without JS
+
+    # a job grid's icon stays discarded-only, and says so (inplace.js keeps the tile)
+    dog = video_id(client, "a_dog.mp4")
+    assert client.post(f"/videos/{dog}/trash", data={"next": "/jobs/1?tab=white"}).status_code == 409
+    assert client.app.state.db.video(dog).deleted_at is None
+
+
 def test_older_databases_get_the_new_column(tmp_path):
     path = tmp_path / "app.db"
     Database(path)
