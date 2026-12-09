@@ -156,8 +156,11 @@ def compute(
     impossible: Collection[str] = (),
     aliases: Mapping[str, str] | None = None,
 ) -> Stats:
-    """Stats over `videos` (one row per file), optionally one camera only."""
-    clips = [(v, parse_clip(v.path)) for v in videos if not v.error and v.result is not None]
+    """Stats over `videos` (one row per file), optionally one camera only.
+    Videos moved to the Trash do not count, whatever their verdict."""
+    clips = [
+        (v, parse_clip(v.path)) for v in videos if not v.error and not v.deleted_at and v.result is not None
+    ]
     cameras = Counter(c.camera for _, c in clips)
     if camera:
         clips = [(v, c) for v, c in clips if c.camera == camera]

@@ -206,8 +206,8 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   ones too; trash.js asks first (`data-confirm`) when it is not discarded.
   It then opens the next video (else the previous, else the job's tab) with
   `?moved=` for the flash (`views.neighbours`). The grid, bulk form and API
-  stay discarded-only. Trashed videos still count in the statistics; their
-  tiles there say "En la papelera" (no preview, no review buttons).
+  stay discarded-only. Trashed videos do not count in the statistics, white
+  or discarded (`stats.compute` skips `deleted_at`; user's choice).
 - `db.py` — plain sqlite3, one connection per call (WAL), returns the
   dataclasses. `update_job`/`add_video` only accept whitelisted columns.
   Video files are served only by id (paths the worker stored), with range
@@ -252,7 +252,8 @@ plain form POST answered with a 303 redirect, so pages work without JS;
 - `stats.py` + `/stats` ("Estadísticas" in the nav): over `db.latest_videos()`
   (each path once, newest job). Camera and hour come from Blink's file name
   `HH-MM-SS_<Camera>_NNN.mp4`, the day from the `YY-MM-DD` folder
-  (`parse_clip`). A video counts when its final verdict is white; species are
+  (`parse_clip`). Trashed videos are left out entirely. A video counts when
+  its final verdict is white; species are
   its `result.labels`, joined by the aliases, minus the current impossible
   list ("sin especie" if none is left), and minus a species confirmed in a
   single frame when another of its category has more frames in that video

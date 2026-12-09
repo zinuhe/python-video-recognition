@@ -105,7 +105,7 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
   </label>
   {% endif %}
   <a href="/videos/{{ video.id }}" class="thumb" aria-label="Abrir {{ video.name }}"
-     {%- if not video.deleted_at %} data-preview="/videos/{{ video.id }}/file"{% endif %} data-start="{{ video.start_s }}">
+     data-preview="/videos/{{ video.id }}/file" data-start="{{ video.start_s }}">
     <img src="/thumbs/{{ video.id }}.jpg" alt="" loading="lazy" width="480" height="270">
     <span class="at">{{ video.start_s | clock }}</span>
   </a>
@@ -117,8 +117,7 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
     {{ review_note(video) }}
   </div>
   <div class="actions">
-    {% if video.deleted_at %}<p class="muted small">En la papelera</p>
-    {% else %}{{ review_buttons(video, next_url) }}{% endif %}
+    {{ review_buttons(video, next_url) }}
     {% if trashing %}{{ trash_button(video) }}{% endif %}
   </div>
 </li>

@@ -190,7 +190,13 @@ def test_species_table_counts_open_their_videos(tmp_path: Path):
         assert "2 videos con raccoon en Pool," in pool
 
 
-def test_a_trashed_video_still_counts_and_says_so(tmp_path: Path):
+def test_trashed_videos_do_not_count(tmp_path: Path):
+    kept = video(1, "a", labels=("fox",))
+    gone = replace(video(2, "b", labels=("fox", "cat")), deleted_at="2026-12-08T10:00:00")
+    stats = compute([kept, gone, replace(video(3, "c", white=False), deleted_at="2026-12-08T10:00:00")])
+    assert stats.analyzed == 1 and stats.white == 1
+    assert [(row.name, row.videos) for row in stats.species] == [("fox", 1)]
+
     with make_client(tmp_path) as client:
         db = client.app.state.db
         job = db.create_job(tmp_path, {})
@@ -200,8 +206,7 @@ def test_a_trashed_video_still_counts_and_says_so(tmp_path: Path):
             white=1,
             result=json.dumps({"labels": {"fox": {}}}),
         )
+        assert ">fox</th>" in client.get("/stats").text
         db.mark_deleted(vid)
-        listing = client.get("/stats/videos", params={"species": "fox"}).text
-        assert "En la papelera" in listing
-        assert f'data-preview="/videos/{vid}/file"' not in listing  # the file is gone
-        assert 'action="/videos/' not in listing  # no review buttons
+        assert ">fox</th>" not in client.get("/stats").text
+        assert "04-10-00_Pool_001.mp4" not in client.get("/stats/videos", params={"species": "fox"}).text
