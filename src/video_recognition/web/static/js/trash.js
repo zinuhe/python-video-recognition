@@ -1,7 +1,8 @@
 // Moving videos to the Trash: the select-all box, the live count on the bulk
 // button, a confirmation for several videos at once, and one for a video that
 // is not discarded (the video page's button, `data-confirm`). The forms work
-// without JS too (no confirmation then: the Trash can be emptied later).
+// without JS too (no confirmation then: the Trash can be emptied later). The
+// statistics lists' icons (`data-inplace`) are inplace.js's.
 function formatSize(bytes) {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
@@ -45,7 +46,7 @@ if (bulkForm) {
   refresh();
 }
 
-for (const form of document.querySelectorAll("form.trash[data-confirm]")) {
+for (const form of document.querySelectorAll("form.trash[data-confirm]:not([data-inplace])")) {
   form.addEventListener("submit", (event) => {
     if (!confirm(form.dataset.confirm)) event.preventDefault();
   });

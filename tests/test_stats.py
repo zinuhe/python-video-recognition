@@ -184,10 +184,13 @@ def test_species_table_counts_open_their_videos(tmp_path: Path):
         assert f'<a href="/videos/{ids["03-00-00_Patio_003.mp4"]}">1</a>' in page
 
         listing = client.get("/stats/videos", params={"species": "raccoon"}).text
-        assert "<h1>raccoon</h1>" in listing and "3 videos con raccoon," in listing
+        assert (
+            "<h1>raccoon</h1>" in listing
+            and "<span data-count>3</span> video<span data-plural>s</span> con raccoon," in listing
+        )
         pool = client.get("/stats/videos", params={"species": "raccoon", "camera": "Pool"}).text
         assert "<h1>raccoon · Pool</h1>" in pool and "03-00-00_Patio_003.mp4" not in pool
-        assert "2 videos con raccoon en Pool," in pool
+        assert "<span data-count>2</span> video<span data-plural>s</span> con raccoon en Pool," in pool
 
 
 def test_trashed_videos_do_not_count(tmp_path: Path):
@@ -229,13 +232,19 @@ def test_a_statistics_list_can_trash_its_videos(tmp_path: Path):
         listing = client.get(back).text
         assert listing.count(f'name="next" value="{back.replace("&", "&amp;")}"') == 4  # review + trash
         assert "Este video es white (animal 6 s · fox). ¿Moverlo a la papelera?" in listing  # asks first
+        assert listing.count("data-inplace") == 4  # review and trash forms: inplace.js keeps the page's place
+        assert listing.count('data-auto="white"') == 2
+        assert "<span data-count>2</span> video<span data-plural>s</span> con fox" in listing
 
         r = client.post(f"/videos/{a}/trash", data={"next": back}, follow_redirects=False)
         assert r.headers["location"] == f"{back}&moved={a}"
         assert moved == [day / "04-10-00_Pool_001.mp4"]
         after = client.get(r.headers["location"]).text
         assert "04-10-00_Pool_001.mp4</a> movido a la papelera" in after
-        assert "1 video con fox en Pool," in after and f"/videos/{b}" in after
+        assert (
+            "<span data-count>1</span> video<span data-plural></span> con fox en Pool," in after
+            and f"/videos/{b}" in after
+        )
 
         # only pages of this site
         r = client.post(f"/videos/{b}/trash", data={"next": "https://example.com/x"}, follow_redirects=False)

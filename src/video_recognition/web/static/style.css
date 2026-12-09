@@ -254,6 +254,13 @@ table.jobs .sort-header:hover, table.jobs th[aria-sort] { color: var(--text); }
   background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--ok);
   border-radius: 8px; padding: .6rem .9rem;
 }
+.toast {
+  position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); z-index: 10;
+  margin: 0; max-width: 40rem; padding: .6rem .9rem; border-radius: 8px;
+  background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--ok);
+  box-shadow: 0 6px 24px rgb(0 0 0 / .25);
+}
+.toast.failed { border-left-color: var(--bad); }
 .toolbar {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem;
   margin-bottom: 1rem;

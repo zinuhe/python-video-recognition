@@ -206,9 +206,17 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   ones too; trash.js asks first (`data-confirm`) when it is not discarded.
   It then opens the next video (else the previous, else the job's tab) with
   `?moved=` for the flash (`views.neighbours`). The statistics lists
-  (`stats_videos.html`) have the same for each tile: `video_tile(trash_back=)`
+  (`stats_videos.html`) have the same for each tile: `video_tile(inplace=true)`
   sends the list's URL as `next`, and the route returns there with `?moved=`
-  (`local_url`, so only this site). The job grids, bulk form and API stay
+  (`local_url`, so only this site). With JS, `inplace.js` sends the tile's
+  forms (trash and review, `data-inplace`) by `fetch(..., {redirect:
+  "manual"})`: an `opaqueredirect` is success. The page keeps its scroll
+  position (the user works down long lists): a trashed video, a "No hay", or
+  clearing a review whose automatic verdict (`data-auto`) is discarded
+  removes the tile and drops `[data-count]`; "Sí hay" redraws the button and
+  the "confirmado a mano" note. A `.toast` says what happened; focus goes to
+  the next tile. Build the `FormData` before disabling the buttons (a
+  disabled submitter's value is not sent). The job grids, bulk form and API stay
   discarded-only. Trashed videos do not count in the statistics, white
   or discarded (`stats.compute` skips `deleted_at`; user's choice).
 - `db.py` — plain sqlite3, one connection per call (WAL), returns the

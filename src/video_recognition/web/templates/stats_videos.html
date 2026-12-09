@@ -4,7 +4,7 @@
 {% block title %}{{ name }}{% if hour is not none %} · {{ "%02d" | format(hour) }}:00{% endif %}{% endblock %}
 {% block scripts %}
 <script type="module" src="{{ static_url('js/preview.js') }}"></script>
-<script type="module" src="{{ static_url('js/trash.js') }}"></script>
+<script type="module" src="{{ static_url('js/inplace.js') }}"></script>
 {% endblock %}
 {% block content %}
 {% if moved %}
@@ -14,7 +14,7 @@
 <section class="card">
   <p class="small"><a href="/stats{% if camera %}?camera={{ camera | urlencode }}{% endif %}">← Estadísticas</a></p>
   <h1>{{ name }}{% if hour is not none %} · {{ hour | hour_range }}{% endif %}{% if camera %} · {{ camera }}{% endif %}</h1>
-  <p class="muted small">{{ videos | length }} video{{ "s" if videos | length != 1 }} con {{ name }}
+  <p class="muted small"><span data-count>{{ videos | length }}</span> video<span data-plural>{{ "s" if videos | length != 1 }}</span> con {{ name }}
     {%- if hour is not none %} a esa hora{% endif %}{% if camera %} en {{ camera }}{% endif %},
     del más reciente al más antiguo.</p>
 </section>
@@ -25,7 +25,7 @@
     {% for video in videos %}
     {% set clip = clips[video.id] %}
     {{ video_tile(video, every_s.get(video.job_id, 1.0), back,
-                  caption=(clip.day.isoformat() if clip.day else "") ~ " · " ~ clip.camera, trash_back=back) }}
+                  caption=(clip.day.isoformat() if clip.day else "") ~ " · " ~ clip.camera, inplace=true) }}
     {% endfor %}
   </ul>
 {% else %}
