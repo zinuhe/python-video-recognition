@@ -226,8 +226,10 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   name; default `models.DEFAULT_ALIASES` until edited), chips on the home page
   (`POST /aliases` with `name`/`same_as`, `/aliases/remove`; API
   `GET/PUT /api/species-aliases`). Display only: stats count a video once
-  under the main name (`stats.species_of`); stored results keep the model's
-  names. No chains: `add_alias` refuses a main name that is itself an alias
+  under the main name (`stats.species_of`), and the video page's species
+  table joins them too (`stats.species_lines`: "también como coati", and
+  impossible species left out); stored results keep the model's names, and
+  the vision-model list shows them as answered. No chains: `add_alias` refuses a main name that is itself an alias
   and moves names joined into the new alias along with it. In the data then
   (2026-12-08) only marmot/groundhog were truly one animal; rat/mouse,
   duck/bird and rodent are left apart on purpose.

@@ -198,3 +198,42 @@ def cell_videos(stats: Stats, species: str, hour: int) -> list[int]:
     """Ids of the videos behind one heatmap cell (any species, not only the top rows)."""
     row = next((r for r in stats.species if r.name == species), None)
     return row.ids_by_hour[hour] if row and 0 <= hour < 24 else []
+
+
+@dataclass
+class SpeciesLine:
+    """One row of a video page's species table."""
+
+    name: str
+    counts: bool  # confirmed (a label), or only seen (a candidate)
+    frames: int = 0
+    vision_frames: int = 0
+    max_confidence: float = 0.0
+    first_seen_s: float | None = None
+    also: list[str] = field(default_factory=list)  # other names joined into this one
+
+
+def species_lines(
+    result: Mapping, impossible: Collection[str] = (), aliases: Mapping[str, str] | None = None
+) -> list[SpeciesLine]:
+    """A stored result's labels and candidates with the same lists as the
+    statistics: other names of one animal joined under the main one, and
+    impossible species left out. Confirmed rows first, most frames first."""
+    aliases = aliases or {}
+    lines: dict[str, SpeciesLine] = {}
+    for group, counts in ((result.get("labels", {}), True), (result.get("candidates", {}), False)):
+        for name, stats in group.items():
+            main = aliases.get(name, name)
+            if main in impossible:
+                continue
+            line = lines.setdefault(main, SpeciesLine(main, counts))
+            line.counts = line.counts or counts
+            if name != main and name not in line.also:
+                line.also.append(name)
+            line.frames += stats.get("frames") or 0
+            line.vision_frames += stats.get("vision_frames") or 0
+            line.max_confidence = max(line.max_confidence, stats.get("max_confidence") or 0.0)
+            seen = stats.get("first_seen_s")
+            if seen is not None and (line.first_seen_s is None or seen < line.first_seen_s):
+                line.first_seen_s = seen
+    return sorted(lines.values(), key=lambda line: (not line.counts, -line.frames))

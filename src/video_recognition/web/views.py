@@ -33,7 +33,7 @@ from .services import (
     reviews_csv,
     trash_videos,
 )
-from .stats import Stats, cell_videos, parse_clip
+from .stats import Stats, cell_videos, parse_clip, species_lines
 from .stats import compute as compute_stats
 from .worker import recheck_candidates
 
@@ -223,6 +223,7 @@ def video_page(request: Request, video: VideoDep, db: DbDep, t: float | None = N
             "job": db.job(video.job_id),
             "prev_id": ids[i - 1] if i > 0 else None,
             "next_id": ids[i + 1] if i + 1 < len(ids) else None,
+            "species": species_lines(video.result or {}, db.impossible_species(), db.species_aliases()),
         },
     )
 

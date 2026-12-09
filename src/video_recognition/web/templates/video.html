@@ -76,17 +76,17 @@
       <thead><tr><th scope="col">Especie</th><th scope="col">Fotogramas</th><th scope="col">Por visión</th>
         <th scope="col">Conf. YOLO máx.</th><th scope="col">Visto desde</th></tr></thead>
       <tbody>
-      {% for group, muted in [(result.labels, false), (result.candidates, true)] %}
-        {% for name, stats in group.items() %}
-        <tr {% if muted %}class="muted"{% endif %}>
-          <th scope="row">{{ name }}{% if muted %} <small>(no cuenta)</small>{% endif %}</th>
-          <td>{{ stats.frames }}</td><td>{{ stats.vision_frames }}</td>
-          <td>{{ "%.2f" | format(stats.max_confidence) }}</td>
-          <td>{% if stats.first_seen_s is not none %}
-            <button type="button" class="seek" data-seek="{{ stats.first_seen_s }}">{{ stats.first_seen_s | clock }}</button>
+      {# Joined names and impossible species as in the statistics (home page lists). #}
+      {% for line in species %}
+        <tr {% if not line.counts %}class="muted"{% endif %}>
+          <th scope="row">{{ line.name }}{% if not line.counts %} <small>(no cuenta)</small>{% endif %}
+            {%- if line.also %}<br><small class="muted">también como {{ line.also | join(", ") }}</small>{% endif %}</th>
+          <td>{{ line.frames }}</td><td>{{ line.vision_frames }}</td>
+          <td>{{ "%.2f" | format(line.max_confidence) }}</td>
+          <td>{% if line.first_seen_s is not none %}
+            <button type="button" class="seek" data-seek="{{ line.first_seen_s }}">{{ line.first_seen_s | clock }}</button>
           {% endif %}</td>
         </tr>
-        {% endfor %}
       {% endfor %}
       </tbody>
     </table>
