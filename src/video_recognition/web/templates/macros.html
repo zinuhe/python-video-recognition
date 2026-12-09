@@ -51,6 +51,30 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
 {%- endmacro %}
 
 
+{# Several videos to the Trash at once (a job's Descartados tab, a statistics
+   list). The tiles' boxes join the bar's form through form="bulk-trash". With
+   JS (trash.js) the bar shows only while something is checked, stays at the
+   bottom of the window, Shift+click checks a range, and the videos go through
+   the API so the page keeps its place; without JS it is a plain form.
+   `any_verdict` (a statistics list) also moves videos that are not discarded,
+   and `warn` is added to the confirmation. #}
+{% macro select_all() -%}
+<p class="toolbar"><label class="check"><input type="checkbox" data-select-all> Seleccionar todos</label>
+  <span class="muted small">Shift + clic en una casilla marca todas desde la anterior.</span></p>
+{%- endmacro %}
+
+{% macro bulk_bar(action, next_url, any_verdict=false, warn="") -%}
+<form id="bulk-trash" method="post" action="{{ action }}" class="bulk-bar" data-bulk-trash
+  {%- if warn %} data-warn="{{ warn }}"{% endif %}>
+  <input type="hidden" name="next" value="{{ next_url }}">
+  {% if any_verdict %}<input type="hidden" name="any_verdict" value="true">{% endif %}
+  <span data-selected-count aria-live="polite"></span>
+  <button type="button" class="secondary-btn" data-clear hidden>Quitar selección</button>
+  <button type="submit" class="danger" data-bulk-submit>🗑 Mover seleccionados a la papelera</button>
+</form>
+{%- endmacro %}
+
+
 {# Two lanes under a video, each in its own color, people above and animals
    below, drawn from `result.timeline` (frames with a detection): filled when
    confirmed, hollow when seen but not confirmed. Frames next to each other in
@@ -105,10 +129,11 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
 {# One video in a grid: thumbnail (hover preview), detection bar, name and
    review buttons. With `trashing`, a checkbox for the bulk-trash form, its
    size and a trash button; `caption` is an extra line (e.g. the day). #}
-{# `trashing`: the discarded tab (checkbox, size, trash icon). `inplace`: the
-   review buttons and the trash icon are sent by inplace.js without reloading
-   (both return to `next_url` without JS). `any_trash`: a statistics list,
-   with a trash icon for any verdict. #}
+{# `trashing`: a checkbox for `bulk_bar`, the file size and a trash icon (a
+   job's Descartados tab, a statistics list). `inplace`: the review buttons
+   and the trash icon are sent by inplace.js without reloading (both return
+   to `next_url` without JS). `any_trash`: the trash icon also takes videos
+   that are not discarded (a statistics list), after a question. #}
 {% macro video_tile(video, every_s, next_url, trashing=false, size=0, caption=none, inplace=false, any_trash=false) -%}
 <li class="tile" {% if video.review %}data-review="{{ video.review }}"{% endif %}>
   {% if trashing %}
@@ -126,13 +151,12 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
   <div class="meta">
     <a href="/videos/{{ video.id }}" class="name">{{ video.name }}</a>
     {% if caption %}<p class="muted small">{{ caption }}</p>{% endif %}
-    <p class="summary">{{ video.summary }}{% if trashing %} · {{ size | filesizeformat }}{% endif %}</p>
+    <p class="summary">{{ video.summary }}{% if trashing and size %} · {{ size | filesizeformat }}{% endif %}</p>
     {{ review_note(video) }}
   </div>
   <div class="actions">
     {{ review_buttons(video, next_url, inplace) }}
-    {% if trashing %}{{ trash_button(video, back=next_url if inplace else none) }}
-    {% elif any_trash %}{{ trash_button(video, back=next_url, any_verdict=true) }}{% endif %}
+    {% if trashing %}{{ trash_button(video, back=next_url if inplace else none, any_verdict=any_trash) }}{% endif %}
   </div>
 </li>
 {%- endmacro %}

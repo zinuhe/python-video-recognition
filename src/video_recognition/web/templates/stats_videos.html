@@ -1,12 +1,20 @@
 {% extends "base.html" %}
-{% from "macros.html" import detection_legend, video_tile %}
+{% from "macros.html" import bulk_bar, detection_legend, select_all, video_tile %}
 {% set name = "persona" if species == "person" else species %}
 {% block title %}{{ name }}{% if hour is not none %} · {{ "%02d" | format(hour) }}:00{% endif %}{% endblock %}
 {% block scripts %}
 <script type="module" src="{{ static_url('js/preview.js') }}"></script>
 <script type="module" src="{{ static_url('js/inplace.js') }}"></script>
+<script type="module" src="{{ static_url('js/trash.js') }}"></script>
 {% endblock %}
 {% block content %}
+{% if trashed is not none %}
+<p class="flash" role="status">
+  {{ trashed }} video{{ "s" if trashed != 1 }} movido{{ "s" if trashed != 1 }} a la papelera.
+  {% if not_trashed %}<span class="error">{{ not_trashed }} no se {{ "pudieron" if not_trashed != 1 else "pudo" }} mover.</span>{% endif %}
+  Se pueden recuperar desde la Papelera del Finder.
+</p>
+{% endif %}
 {% if moved %}
 <p class="flash" role="status"><a href="/videos/{{ moved.id }}">{{ moved.name }}</a> movido a la papelera.
   Se puede recuperar desde la Papelera del Finder.</p>
@@ -21,13 +29,15 @@
 {% if videos %}
   {{ detection_legend("La barra bajo cada video es su duración: arriba personas, abajo animales. "
     ~ "Un punto o una línea abre el video donde empieza.") }}
+  {{ select_all() }}
   <ul class="grid" data-keeps="white">
     {% for video in videos %}
     {% set clip = clips[video.id] %}
-    {{ video_tile(video, every_s.get(video.job_id, 1.0), back,
+    {{ video_tile(video, every_s.get(video.job_id, 1.0), back, trashing=true, size=sizes.get(video.id, 0),
                   caption=(clip.day | clip_date) ~ " · " ~ clip.camera, inplace=true, any_trash=true) }}
     {% endfor %}
   </ul>
+  {{ bulk_bar("/videos/trash", back, any_verdict=true, warn="Son videos con persona o animal (white).") }}
 {% else %}
   <p class="muted">Ya no hay videos aquí.</p>
 {% endif %}

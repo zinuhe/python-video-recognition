@@ -191,6 +191,23 @@ def test_job_tabs_send_their_tile_buttons_in_place(client, trash, folder):
     assert client.app.state.db.video(dog).deleted_at is None
 
 
+def test_api_trashes_several_videos_of_any_job(client, trash, folder):
+    b, c, dog = (video_id(client, n) for n in ("b_empty.mp4", "c_empty.mp4", "a_dog.mp4"))
+    result = client.post("/api/videos/trash", json={"video_ids": [b, dog, 999]}).json()
+    assert result["moved"] == [b]
+    assert set(result["skipped"]) == {str(dog), "999"}  # white needs any_verdict; 999 does not exist
+    result = client.post("/api/videos/trash", json={"video_ids": [c, dog], "any_verdict": True}).json()
+    assert sorted(result["moved"]) == sorted([c, dog])
+    assert trash.moved == [folder / "b_empty.mp4", folder / "c_empty.mp4", folder / "a_dog.mp4"]
+
+
+def test_the_discarded_tab_has_the_bottom_bar(client):
+    page = client.get("/jobs/1?tab=discarded").text
+    assert "data-select-all" in page and "Shift + clic" in page
+    assert page.index('<ul class="grid"') < page.index('class="bulk-bar"')  # below the grid
+    assert 'action="/jobs/1/trash"' in page and "any_verdict" not in page
+
+
 def test_older_databases_get_the_new_column(tmp_path):
     path = tmp_path / "app.db"
     Database(path)

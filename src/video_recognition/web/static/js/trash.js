@@ -1,50 +1,107 @@
-// Moving videos to the Trash: the select-all box, the live count on the bulk
-// button, a confirmation for several videos at once, and one for a video that
-// is not discarded (the video page's button, `data-confirm`). The forms work
-// without JS too (no confirmation then: the Trash can be emptied later). The
-// statistics lists' icons (`data-inplace`) are inplace.js's.
-function formatSize(bytes) {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  while (bytes >= 1000 && i < units.length - 1) {
-    bytes /= 1000;
-    i += 1;
-  }
-  return `${bytes.toFixed(i ? 1 : 0)} ${units[i]}`;
-}
+// Moving videos to the Trash.
+//
+// Several at once (a job's Descartados tab, a statistics list): the tiles'
+// boxes join the bottom bar's form (form="bulk-trash"). "Seleccionar todos"
+// sits above the grid; Shift+click on a box sets every box since the last one
+// clicked to the same state. The bar stays at the bottom of the window and
+// shows only while something is checked, with how many and how big. One
+// confirmation, then the API moves them and their tiles go away in place
+// (tiles.js), so the page keeps its place. Without JS the bar is a plain form
+// and the page reloads.
+//
+// The video page's button asks first when the video is not discarded
+// (data-confirm). The tiles' own icons (data-inplace) are inplace.js's.
+import { dropTiles, formatSize, say } from "./tiles.js";
 
-const bulkForm = document.querySelector("[data-bulk-trash]");
-if (bulkForm) {
-  // Read each time: inplace.js removes tiles (and their boxes) from the grid.
+const bar = document.querySelector("[data-bulk-trash]");
+if (bar) {
+  // Read each time: tiles leave the grid without a reload.
   const allBoxes = () => [...document.querySelectorAll('input[name="video_ids"][form="bulk-trash"]')];
-  const selectAll = bulkForm.querySelector("[data-select-all]");
-  const submit = bulkForm.querySelector("[data-bulk-submit]");
-  const countLabel = bulkForm.querySelector("[data-selected-count]");
-
   const selected = () => allBoxes().filter((box) => box.checked);
+  const selectAll = document.querySelector("[data-select-all]");
+  const submit = bar.querySelector("[data-bulk-submit]");
+  const clear = bar.querySelector("[data-clear]");
+  const countLabel = bar.querySelector("[data-selected-count]");
+  const bytesOf = (boxes) => boxes.reduce((sum, box) => sum + Number(box.dataset.size || 0), 0);
+  let last = null;
+
   const refresh = () => {
     const boxes = allBoxes();
     const chosen = selected();
+    bar.hidden = chosen.length === 0;
+    clear.hidden = false;
     submit.disabled = chosen.length === 0;
-    countLabel.textContent = chosen.length ? `(${chosen.length})` : "";
-    selectAll.checked = chosen.length === boxes.length;
-    selectAll.indeterminate = chosen.length > 0 && chosen.length < boxes.length;
+    countLabel.textContent = chosen.length
+      ? `${chosen.length} seleccionado${chosen.length === 1 ? "" : "s"} · ${formatSize(bytesOf(chosen))}`
+      : "";
+    if (selectAll) {
+      selectAll.checked = boxes.length > 0 && chosen.length === boxes.length;
+      selectAll.indeterminate = chosen.length > 0 && chosen.length < boxes.length;
+    }
     for (const box of boxes) box.closest(".tile")?.classList.toggle("picked", box.checked);
   };
 
-  selectAll.addEventListener("change", () => {
+  selectAll?.addEventListener("change", () => {
     for (const box of allBoxes()) box.checked = selectAll.checked;
     refresh();
   });
-  for (const box of allBoxes()) box.addEventListener("change", refresh);
+  clear.addEventListener("click", () => {
+    for (const box of allBoxes()) box.checked = false;
+    last = null;
+    refresh();
+  });
+  for (const box of allBoxes()) {
+    box.addEventListener("click", (event) => {
+      const boxes = allBoxes();
+      if (event.shiftKey && last?.isConnected && last !== box) {
+        const [from, to] = [boxes.indexOf(last), boxes.indexOf(box)].sort((a, b) => a - b);
+        for (const other of boxes.slice(from, to + 1)) other.checked = box.checked;
+      }
+      last = box;
+      refresh();
+    });
+  }
   document.addEventListener("tiles-changed", refresh);
-  bulkForm.addEventListener("submit", (event) => {
+
+  bar.addEventListener("submit", async (event) => {
+    event.preventDefault();
     const chosen = selected();
-    const bytes = chosen.reduce((sum, box) => sum + Number(box.dataset.size || 0), 0);
-    const message =
-      `¿Mover ${chosen.length} video${chosen.length === 1 ? "" : "s"} (${formatSize(bytes)}) a la papelera?\n` +
+    if (!chosen.length) return;
+    const n = chosen.length;
+    const warn = bar.dataset.warn ? `\n${bar.dataset.warn}` : "";
+    const question =
+      `¿Mover ${n} video${n === 1 ? "" : "s"} (${formatSize(bytesOf(chosen))}) a la papelera?${warn}\n` +
       "Se pueden recuperar desde la Papelera del Finder.";
-    if (!chosen.length || !confirm(message)) event.preventDefault();
+    if (!confirm(question)) return;
+    submit.disabled = true;
+    let result = null;
+    try {
+      const response = await fetch("/api/videos/trash", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          video_ids: chosen.map((box) => Number(box.value)),
+          any_verdict: bar.elements.any_verdict?.value === "true",
+        }),
+      });
+      if (response.ok) result = await response.json();
+    } catch {
+      result = null;
+    }
+    submit.disabled = false;
+    if (!result) {
+      say("No se pudieron mover los videos a la papelera.", true);
+      return;
+    }
+    const moved = new Set(result.moved);
+    const tiles = chosen.filter((box) => moved.has(Number(box.value))).map((box) => box.closest(".tile"));
+    const skipped = Object.keys(result.skipped).length;
+    let message = `${tiles.length} video${tiles.length === 1 ? "" : "s"} movido${tiles.length === 1 ? "" : "s"} a la papelera.`;
+    message += skipped
+      ? ` ${skipped} no se ${skipped === 1 ? "pudo" : "pudieron"} mover.`
+      : " Se pueden recuperar desde la Papelera del Finder.";
+    last = null;
+    dropTiles(tiles, message, { failed: skipped > 0 });
   });
   refresh();
 }

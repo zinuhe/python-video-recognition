@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import detection_legend, status_badge, video_tile %}
+{% from "macros.html" import bulk_bar, detection_legend, select_all, status_badge, video_tile %}
 {% block title %}Análisis #{{ job.id }}{% endblock %}
 {% block scripts %}
 <script type="module" src="{{ static_url('js/job.js') }}"></script>
@@ -60,7 +60,7 @@
 {% if trashed is not none %}
 <p class="flash" role="status">
   {{ trashed }} video{{ "s" if trashed != 1 }} movido{{ "s" if trashed != 1 }} a la papelera.
-  {% if not_trashed %}<span class="error">{{ not_trashed }} no se pudieron mover.</span>{% endif %}
+  {% if not_trashed %}<span class="error">{{ not_trashed }} no se {{ "pudieron" if not_trashed != 1 else "pudo" }} mover.</span>{% endif %}
   Se pueden recuperar desde la Papelera del Finder.
 </p>
 {% endif %}
@@ -72,15 +72,7 @@
 {% elif not groups[tab] %}
   <p class="muted">Nada por aquí{% if job.status.active %} todavía{% endif %}.</p>
 {% else %}
-  {% if trashing %}
-  {# Checkboxes live in the tiles and join this form through their form="" attribute. #}
-  <form id="bulk-trash" method="post" action="/jobs/{{ job.id }}/trash" class="toolbar" data-bulk-trash>
-    <label class="check"><input type="checkbox" data-select-all> Seleccionar todos</label>
-    <button type="submit" class="danger" data-bulk-submit>
-      🗑 Mover seleccionados a la papelera <span data-selected-count></span>
-    </button>
-  </form>
-  {% endif %}
+  {% if trashing %}{{ select_all() }}{% endif %}
   {{ detection_legend("La barra bajo cada video es su duración: arriba personas, abajo animales. "
     ~ "Fotogramas seguidos forman una línea; un punto o una línea abre el video donde empieza.") }}
   {# A tile whose verdict stops being this tab's leaves it in place (inplace.js). #}
@@ -89,6 +81,7 @@
     {{ video_tile(video, job.settings.every_s, next_url, trashing, sizes.get(video.id, 0), inplace=true) }}
     {% endfor %}
   </ul>
+  {% if trashing %}{{ bulk_bar("/jobs/%d/trash" | format(job.id), next_url) }}{% endif %}
 {% endif %}
 {% if groups.deleted %}
 <p class="muted small">{{ groups.deleted | length }} video{{ "s" if groups.deleted | length != 1 }} de este análisis

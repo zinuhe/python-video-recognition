@@ -11,28 +11,14 @@
 // that goes to the Trash, leaves the grid; [data-count="<verdict>"] are the
 // counts to keep right (tab labels, the list's heading).
 
+import { dropTiles, say } from "./tiles.js";
+
 const HINTS = {
   white: "Hay una persona o un animal: va a White",
   discarded: "No hay ni persona ni animal: va a Descartados",
 };
 const ANSWERS = { white: "«Sí hay»", discarded: "«No hay»" };
 const PLACES = { white: "White", discarded: "Descartados" };
-let toast;
-let toastTimer;
-
-function say(text, failed = false) {
-  if (!toast) {
-    toast = document.createElement("p");
-    toast.className = "toast";
-    toast.setAttribute("role", "status");
-    document.body.append(toast);
-  }
-  toast.textContent = text;
-  toast.classList.toggle("failed", failed);
-  toast.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (toast.hidden = true), failed ? 8000 : 4000);
-}
 
 // `body` is read before the buttons are disabled: a disabled button's value
 // is not sent.
@@ -43,29 +29,6 @@ async function send(form, body) {
   } catch {
     return false;
   }
-}
-
-function addTo(verdict, step) {
-  for (const count of document.querySelectorAll(`[data-count="${verdict}"]`)) {
-    const n = Number(count.textContent) + step;
-    count.textContent = n;
-    const plural = document.querySelector(`[data-plural="${verdict}"]`);
-    if (plural) plural.textContent = n === 1 ? "" : "s";
-  }
-}
-
-// The video left the grid (to `to`, another verdict, or the Trash): the next
-// tile takes its place, and the focus.
-function drop(tile, message, to = null) {
-  const grid = tile.closest("[data-keeps]");
-  const after = tile.nextElementSibling || tile.previousElementSibling;
-  tile.remove();
-  addTo(grid.dataset.keeps, -1);
-  if (to) addTo(to, 1);
-  document.dispatchEvent(new Event("tiles-changed")); // trash.js: the bulk selection
-  say(message);
-  if (after) after.querySelector(".name")?.focus({ preventScroll: true });
-  else window.location.reload(); // the grid is empty: show the page's own message
 }
 
 const nameOf = (tile) => tile.querySelector(".name").textContent;
@@ -83,7 +46,7 @@ for (const form of document.querySelectorAll("[data-keeps] .tile form.trash[data
       say(`No se pudo mover ${nameOf(tile)} a la papelera.`, true);
       return;
     }
-    drop(tile, `${nameOf(tile)} movido a la papelera. Se puede recuperar desde la Papelera del Finder.`);
+    dropTiles([tile], `${nameOf(tile)} movido a la papelera. Se puede recuperar desde la Papelera del Finder.`);
   });
 }
 
@@ -132,7 +95,7 @@ for (const form of document.querySelectorAll("[data-keeps] .tile form.review[dat
     const verdict = review ?? form.dataset.auto;
     if (verdict !== keeps) {
       const why = review ? ANSWERS[review] : "Revisión quitada";
-      drop(tile, `${nameOf(tile)}: ${why}. Pasa a ${PLACES[verdict]}.`, verdict);
+      dropTiles([tile], `${nameOf(tile)}: ${why}. Pasa a ${PLACES[verdict]}.`, { to: verdict });
       return;
     }
     redraw(form, tile, review);

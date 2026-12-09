@@ -205,6 +205,18 @@ plain form POST answered with a 303 redirect, so pages work without JS;
 - Trashing: only videos whose final verdict is discarded (`Video.can_trash`)
   can be moved to the Trash, one at a time (icon) or the ones checked in the
   discarded tab (checkboxes join the `bulk-trash` form via `form=""`).
+  Several at once: `macros.select_all` above the grid and `macros.bulk_bar`
+  below it (a job's Descartados tab, and the statistics lists with
+  `any_verdict` and a `warn` line in the question). With JS (`trash.js`) the
+  bar is sticky at the bottom of the window and shows only while something is
+  checked ("N seleccionados · size", "Quitar selección"); Shift+click sets a
+  range of boxes; one confirmation, then `POST /api/videos/trash`
+  (`VideosTrashIn`: ids of any job, `any_verdict`; answers moved/skipped) and
+  the moved tiles leave in place, the skipped stay checked. Without JS the
+  form posts to `/jobs/{id}/trash` or `POST /videos/trash` (back to `next`
+  with `trashed`/`not_trashed`). `static/js/tiles.js` holds what inplace.js
+  and trash.js share (toast, removing tiles, counts); it must have no side
+  effects on import.
   `services.trash_videos` uses send2trash so Finder can put them back; the
   row stays with `deleted_at` set and drops out of the lists. `create_app`
   takes a `trash` function so tests never touch the real Trash.

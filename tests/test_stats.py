@@ -235,10 +235,12 @@ def test_a_statistics_list_can_trash_its_videos(tmp_path: Path):
         a, b = ids
         back = "/stats/videos?species=fox&camera=Pool"
         listing = client.get(back).text
-        assert listing.count(f'name="next" value="{back.replace("&", "&amp;")}"') == 4  # review + trash
+        assert (
+            listing.count(f'name="next" value="{back.replace("&", "&amp;")}"') == 5
+        )  # review + trash, and the bottom bar
         assert "Este video es white (animal 6 s · fox). ¿Moverlo a la papelera?" in listing  # asks first
         assert listing.count("data-inplace") == 4  # review and trash forms: inplace.js keeps the page's place
-        assert listing.count('name="any_verdict" value="true"') == 2 and 'data-keeps="white"' in listing
+        assert listing.count('name="any_verdict" value="true"') == 3 and 'data-keeps="white"' in listing
         assert listing.count('data-auto="white"') == 2
         assert '<span data-count="white">2</span> video<span data-plural="white">s</span> con fox' in listing
 
@@ -271,3 +273,37 @@ def test_clip_dates_show_the_month_in_three_letters():
     assert clip_date(date(2024, 2, 10)) == "2024-Feb-10"
     assert clip_date(date(2025, 8, 3)) == "2025-Ago-03"
     assert clip_date(None) == ""
+
+
+def test_a_statistics_list_trashes_several_at_once(tmp_path: Path):
+    moved: list[Path] = []
+    day = tmp_path / "24-06" / "24-06-25"
+    day.mkdir(parents=True)
+    with make_client(tmp_path, trash=moved.append) as client:
+        db = client.app.state.db
+        job = db.create_job(tmp_path, {})
+        result = json.dumps({"labels": {"fox": {}}})
+        ids = []
+        for name in ("04-10-00_Pool_001.mp4", "05-10-00_Pool_002.mp4", "06-10-00_Pool_003.mp4"):
+            (day / name).write_bytes(b"x" * 1000)
+            ids.append(db.add_video(job.id, day / name, white=1, result=result))
+        back = "/stats/videos?species=fox"
+        page = client.get(back).text
+        assert page.count('name="video_ids"') == 3 and 'data-size="1000"' in page
+        assert 'action="/videos/trash"' in page and 'name="any_verdict" value="true"' in page
+        assert 'data-warn="Son videos con persona o animal (white)."' in page
+
+        # without JS: the form, then back to the list with the counts
+        r = client.post(
+            "/videos/trash",
+            data={"video_ids": ids[:2], "any_verdict": "true", "next": back},
+            follow_redirects=False,
+        )
+        assert r.headers["location"] == f"{back}&trashed=2&not_trashed=0"
+        assert moved == [day / "04-10-00_Pool_001.mp4", day / "05-10-00_Pool_002.mp4"]
+        after = client.get(r.headers["location"]).text
+        assert "2 videos movidos a la papelera." in after and page.count('name="video_ids"') == 3
+        assert after.count('name="video_ids"') == 1
+
+        r = client.post("/videos/trash", data={"video_ids": [ids[2]], "next": back}, follow_redirects=False)
+        assert r.headers["location"].endswith("trashed=0&not_trashed=1")  # white needs any_verdict

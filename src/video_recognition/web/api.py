@@ -17,6 +17,7 @@ from .models import (
     TrashOut,
     VideoDetailOut,
     VideoOut,
+    VideosTrashIn,
 )
 from .services import cancel_job, queue_job, queue_recheck, set_aliases, set_impossible, trash_videos
 
@@ -92,6 +93,16 @@ def trash_video(video: VideoDep, db: DbDep, trash: TrashDep) -> VideoOut:
     if video.id in result.skipped:
         raise HTTPException(status.HTTP_409_CONFLICT, result.skipped[video.id])
     return VideoOut.model_validate(db.video(video.id))
+
+
+@router.post("/videos/trash")
+def trash_many_videos(body: VideosTrashIn, db: DbDep, trash: TrashDep) -> TrashOut:
+    """Move several videos, of any job, to the Trash: discarded ones only,
+    unless `any_verdict`. The grids' bottom bar uses it to keep their place."""
+    videos = {i: v for i in body.video_ids if (v := db.video(i))}
+    result = trash_videos(videos.values(), db, trash, any_verdict=body.any_verdict)
+    result.skipped |= {i: "no existe" for i in body.video_ids if i not in videos}
+    return TrashOut(moved=result.moved, skipped=result.skipped)
 
 
 @router.post("/jobs/{job_id}/trash")

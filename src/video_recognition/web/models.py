@@ -228,6 +228,11 @@ class TrashIn(BaseModel):
     video_ids: list[int] = Field(min_length=1)
 
 
+class VideosTrashIn(BaseModel):
+    video_ids: list[int] = Field(min_length=1)
+    any_verdict: bool = False  # also videos that are not discarded (asked first in the browser)
+
+
 class TrashOut(BaseModel):
     moved: list[int]  # now in the Trash
     skipped: dict[int, str]  # video id -> why it was not moved

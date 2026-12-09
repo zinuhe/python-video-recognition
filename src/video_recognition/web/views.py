@@ -310,6 +310,22 @@ def trash_one(
     return redirect(f"/jobs/{video.job_id}?" + urlencode({"tab": tab, "trashed": 1, "not_trashed": 0}))
 
 
+@router.post("/videos/trash")
+def trash_checked(
+    db: DbDep,
+    trash: TrashDep,
+    video_ids: Annotated[list[int], Form()] = [],  # noqa: B006 - FastAPI copies defaults
+    any_verdict: Annotated[bool, Form()] = False,
+    next_url: Annotated[str | None, Form(alias="next")] = None,
+) -> RedirectResponse:
+    """A statistics list's bottom bar without JS: the checked videos, then
+    back to the list with the counts."""
+    result = trash_videos([v for i in video_ids if (v := db.video(i))], db, trash, any_verdict=any_verdict)
+    back = local_url(next_url, "/stats")
+    query = urlencode({"trashed": len(result.moved), "not_trashed": len(video_ids) - len(result.moved)})
+    return redirect(f"{back}{'&' if '?' in back else '?'}{query}")
+
+
 @router.post("/jobs/{job_id}/trash")
 def trash_selected(
     job: JobDep,
@@ -338,17 +354,20 @@ def stats_videos(
     hour: Annotated[int | None, Query(ge=0, le=23)] = None,
     camera: str | None = None,
     moved: int | None = None,
+    trashed: int | None = None,
+    not_trashed: int | None = None,
 ) -> HTMLResponse:
     """A species' videos (a count in the species table), or only those at an
     hour of the day (a heatmap cell); `camera` narrows both. `moved` is the
-    video just trashed from this list."""
+    video just trashed from this list, `trashed`/`not_trashed` the counts of
+    its bottom bar (both without JS)."""
     videos = [v for i in cell_videos(current_stats(db, camera), species, hour) if (v := db.video(i))]
     clips = {v.id: parse_clip(v.path) for v in videos}
     videos.sort(key=lambda v: (clips[v.id].day or date.min, v.name), reverse=True)
     # This list again, without `moved`: where reviews and the trash icon return.
     query = {"species": species, "hour": hour, "camera": camera}
     back = "/stats/videos?" + urlencode({k: v for k, v in query.items() if v is not None})
-    trashed = db.video(moved) if moved is not None else None
+    gone = db.video(moved) if moved is not None else None
     return templates.TemplateResponse(
         request,
         "stats_videos.html",
@@ -356,7 +375,10 @@ def stats_videos(
             "species": species,
             "hour": hour,
             "back": back,
-            "moved": trashed if trashed and trashed.deleted_at else None,
+            "moved": gone if gone and gone.deleted_at else None,
+            "trashed": trashed,
+            "not_trashed": not_trashed,
+            "sizes": {v.id: file_size(v.path) for v in videos},
             "camera": camera or None,
             "videos": videos,
             "clips": clips,

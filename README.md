@@ -80,7 +80,9 @@ answer reused, which saves about a third of its calls on typical camera clips.
 - **Clean up**: move discarded videos to the system Trash, one by one or a
   selection at once. A kept (white) video goes only from its own page's
   "Mover a la papelera" button (then the next video opens) or from the trash
-  icon of the statistics lists, each after a confirmation. Videos in the Trash no longer count in the statistics.
+  icon of the statistics lists, each after a confirmation. On those lists and
+  in the discarded tab, check several videos (Shift + click checks a range)
+  and move them all from the bar at the bottom of the window. Videos in the Trash no longer count in the statistics.
 - **Timing**: processing time per video and per scan, and an estimate of the
   time left while a scan runs.
 - **JSON API** with interactive documentation at `/docs`.
