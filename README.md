@@ -61,8 +61,8 @@ answer reused, which saves about a third of its calls on typical camera clips.
   from the moment of detection.
 - **Statistics** page: which species appear, on which camera, at what time of
   day (a heatmap) and how many per month, from Blink's file and folder names.
-  A heatmap cell opens its video, or the list of its videos when there are
-  several.
+  A heatmap cell shows a card with the days of its videos on hover, and opens its video,
+  or the list of its videos when there are several.
   A species seen in a single frame beside a main one in the same video (often
   the same animal, misnamed for a moment) is not counted.
 - **Impossible animals** list on the home page (bear, cow, elephant, giraffe,

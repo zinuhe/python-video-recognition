@@ -247,6 +247,13 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   several to `/stats/videos?species=&hour=&camera=` (`stats_videos.html`,
   tiles newest first via `stats.cell_videos`, recomputed with the same
   filters, so a review that moves a video out of white drops it from there).
+  Hovering or focusing a cell shows a card (pure CSS, `.cell-tip`, no
+  `title`): only the days, newest first under their
+  year ("Sábado 5 jul", "×2" when a day repeats; 10 days at most, then
+  "y N días más"; `Stats.cell_days` -> `CellDays`, `stats.day_label`), with a
+  dot in the row's lane color. Cells from 16 h open it leftwards so it stays
+  inside the table. The link's `aria-label` gives count, species and hour,
+  and `aria-describedby` points at the card.
 - `macros.video_tile` is the grid tile (thumbnail with hover preview,
   detection bar, name, review buttons; `trashing` adds the checkbox, size and
   trash button), shared by the job page and the stats cell page.

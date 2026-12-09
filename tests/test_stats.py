@@ -8,7 +8,16 @@ from pathlib import Path
 from test_web import make_client
 
 from video_recognition.web.models import Review, Video
-from video_recognition.web.stats import NO_SPECIES, UNKNOWN, Clip, compute, parse_clip, species_of
+from video_recognition.web.stats import (
+    NO_SPECIES,
+    UNKNOWN,
+    Clip,
+    Stats,
+    compute,
+    day_label,
+    parse_clip,
+    species_of,
+)
 
 ARCHIVE = "/backup/BlinkOutside/24-06/24-06-25"
 
@@ -65,7 +74,9 @@ def test_stats_page(tmp_path: Path):
             )
         page = client.get("/stats").text
         assert "raccoon" in page and "Pool" in page and "jun 2024" in page
-        assert "raccoon · 22:00\u201322:59 · 1 video" in page
+        assert '<div class="day">Martes 25 jun</div>' in page  # the cell's card; ARCHIVE is 24-06-25
+        assert 'aria-describedby="tip-0-22"' in page and 'id="tip-0-22" role="tooltip"' in page
+        assert 'aria-label="1 video de raccoon entre las 22:00 y las 22:59"' in page
         assert "raccoon" not in client.get("/stats?camera=Patio").text
         assert client.get("/").text.count('href="/stats"') == 1
 
@@ -112,3 +123,14 @@ def test_a_heatmap_cell_opens_its_videos(tmp_path: Path):
         assert "22-40-00_Patio_002.mp4" in patio and "22-10-00_Pool_001.mp4" not in patio
         assert client.get("/stats/videos", params={"species": "raccoon", "hour": 24}).status_code == 422
         assert "Ya no hay videos" in client.get("/stats/videos", params={"species": "owl", "hour": 1}).text
+
+
+def test_a_cell_card_lists_its_days_by_year():
+    assert day_label(date(2026, 2, 2)) == "Lunes 2 feb"
+    days = {1: date(2026, 2, 2), 2: date(2026, 2, 2), 3: date(2025, 12, 31), 4: None}
+    cell = Stats(0, 0, [], None, [], [], days).cell_days([3, 1, 2, 4])
+    assert (cell.more, cell.undated) == (0, 1)
+    assert cell.years == [(2026, [("Lunes 2 feb", 2)]), (2025, [("Miércoles 31 dic", 1)])]
+    many = Stats(0, 0, [], None, [], [], {i: date(2026, 1, i) for i in range(1, 16)})
+    cell = many.cell_days(list(range(1, 16)))
+    assert cell.years[0][1][0] == ("Jueves 15 ene", 1) and len(cell.years[0][1]) == 10 and cell.more == 5

@@ -36,16 +36,29 @@
       {% for hour in range(24) %}<th scope="col">{{ hour }}</th>{% endfor %}</tr></thead>
     <tbody>
     {% for row in stats.heatmap %}
+      {% set row_index = loop.index0 %}
       {% set top = row.by_hour | max %}
       <tr class="{{ 'person' if row.name == 'person' else 'animal' }}">
         <th scope="row">{{ species_name(row.name) }}</th>
         {% for ids in row.ids_by_hour %}
         {% set count = ids | length %}
-        <td {% if count %}style="--v: {{ (count / top) | round(2) }}"{% endif %}>
+        {% set hour = loop.index0 %}
+        <td {% if count %}style="--v: {{ (count / top) | round(2) }}"{% if hour >= 16 %} class="late"{% endif %}{% endif %}>
           {%- if count -%}
-          {# One video opens it; several open the list of that cell. #}
-          <a href="{% if count == 1 %}/videos/{{ ids[0] }}{% else %}/stats/videos?{{ {'species': row.name, 'hour': loop.index0, 'camera': stats.camera or ''} | urlencode }}{% endif %}"
-             title="{{ species_name(row.name) }} · {{ loop.index0 }}:00–{{ loop.index0 }}:59 · {{ count }} video{{ 's' if count != 1 }}">{{ count }}</a>
+          {# One video opens it; several open the list of that cell. The card shows on hover and focus. #}
+          {% set tip = "tip-%d-%d" | format(row_index, hour) %}
+          <a href="{% if count == 1 %}/videos/{{ ids[0] }}{% else %}/stats/videos?{{ {'species': row.name, 'hour': hour, 'camera': stats.camera or ''} | urlencode }}{% endif %}"
+             aria-label="{{ count }} video{{ 's' if count != 1 }} de {{ species_name(row.name) }} entre las {{ hour }}:00 y las {{ hour }}:59"
+             aria-describedby="{{ tip }}">{{ count }}</a>
+          {% set days = stats.cell_days(ids) %}
+          <div class="cell-tip" id="{{ tip }}" role="tooltip">
+            {% for year, list in days.years %}
+            <div class="year">{{ year }}</div>
+            {% for label, n in list %}<div class="day">{{ label }}{% if n > 1 %}<span class="times">×{{ n }}</span>{% endif %}</div>{% endfor %}
+            {% endfor %}
+            {% if days.more %}<div class="head">y {{ days.more }} día{{ "s" if days.more != 1 }} más</div>{% endif %}
+            {% if days.undated %}<div class="head">{{ days.undated }} sin fecha</div>{% endif %}
+          </div>
           {%- endif %}</td>
         {% endfor %}
       </tr>

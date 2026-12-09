@@ -304,6 +304,23 @@ ul.checks li { break-inside: avoid; padding: .1rem 0; }
 .heatmap .person { --lane: var(--person); }
 .heatmap .animal { --lane: var(--animal); }
 .heatmap td { height: 1.7rem; text-align: center; border-radius: 4px; background: var(--bg); color: var(--text); }
+.heatmap td:has(.cell-tip) { position: relative; }
+.cell-tip {
+  display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 5; min-width: 10.5rem;
+  padding: .45rem .7rem .55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+  box-shadow: 0 6px 18px rgb(0 0 0 / .25); color: var(--text); font-size: .8rem; line-height: 1.55;
+  text-align: left; white-space: nowrap; pointer-events: none;
+}
+.heatmap td:hover .cell-tip, .heatmap td:focus-within .cell-tip { display: block; }
+.heatmap td.late .cell-tip { left: auto; right: 0; }
+.cell-tip .head { color: var(--muted); }
+.cell-tip .year { font-weight: 600; }
+.cell-tip .year ~ .year { margin-top: .3rem; }
+.cell-tip .day::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: .45rem;
+  border-radius: 50%; background: var(--lane); vertical-align: 1px;
+}
+.cell-tip .times { float: right; margin-left: 1rem; color: var(--muted); }
 .heatmap td a { display: block; line-height: 1.7rem; color: inherit; border-radius: 4px; }
 .heatmap td a:hover { text-decoration: none; outline: 2px solid var(--lane); outline-offset: -2px; }
 .heatmap td[style] { background: color-mix(in srgb, var(--lane) calc(15% + var(--v) * 85%), var(--bg)); }

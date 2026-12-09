@@ -31,6 +31,26 @@ class Clip:
     day: date | None
 
 
+WEEKDAYS = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+MONTH_ABBR = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+CELL_DAYS = 10  # days listed in a heatmap cell's card; the rest are counted
+
+
+def day_label(day: date) -> str:
+    """Sábado 5 jul (the year is the card's heading)."""
+    return f"{WEEKDAYS[day.weekday()]} {day.day} {MONTH_ABBR[day.month - 1]}"
+
+
+@dataclass
+class CellDays:
+    """What a heatmap cell's card shows: its videos' days, newest first,
+    under their year."""
+
+    years: list[tuple[int, list[tuple[str, int]]]]  # (year, [(day label, videos that day)])
+    more: int  # days left out (over CELL_DAYS)
+    undated: int  # videos whose folder gives no day
+
+
 def parse_clip(path: str) -> Clip:
     p = Path(path)
     name = CLIP_NAME.match(p.name)
@@ -99,6 +119,21 @@ class Stats:
     camera: str | None  # the filter, if any
     species: list[SpeciesRow]  # most seen first
     months: list[tuple[str, int, int]]  # (YYYY-MM, white, analyzed), oldest first
+    days: dict[int, date | None] = field(default_factory=dict)  # video id -> its day
+
+    def cell_days(self, ids: list[int]) -> CellDays:
+        counts = Counter(self.days.get(i) for i in ids)
+        known = sorted((d for d in counts if d), reverse=True)
+        years: list[tuple[int, list[tuple[str, int]]]] = []
+        for day in known[:CELL_DAYS]:
+            if not years or years[-1][0] != day.year:
+                years.append((day.year, []))
+            years[-1][1].append((day_label(day), counts[day]))
+        return CellDays(
+            years=years,
+            more=max(0, len(known) - CELL_DAYS),
+            undated=counts[None],
+        )
 
     @property
     def white_share(self) -> float:
@@ -155,6 +190,7 @@ def compute(
         camera=camera,
         species=sorted(rows.values(), key=lambda r: (-r.videos, r.name)),
         months=[(m, w, a) for m, (w, a) in sorted(months.items())],
+        days={video.id: clip.day for video, clip in clips},
     )
 
 
