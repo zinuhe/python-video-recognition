@@ -204,7 +204,8 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   compares automatic vs human. `db.py` migrates old 'ok'/'wrong' values.
 - Trashing: only videos whose final verdict is discarded (`Video.can_trash`)
   can be moved to the Trash, one at a time (icon) or the ones checked in the
-  discarded tab (checkboxes join the `bulk-trash` form via `form=""`).
+  discarded tab (checkboxes join the `bulk-trash` form via `form=""`; each
+  sits next to its tile's trash icon, `.trash-group`, by the user's choice).
   Several at once: `macros.select_all` above the grid and `macros.bulk_bar`
   below it (a job's Descartados tab, and the statistics lists with
   `any_verdict` and a `warn` line in the question). With JS (`trash.js`) the

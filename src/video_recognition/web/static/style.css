@@ -279,10 +279,14 @@ body:has(.bulk-bar:not([hidden])) .toast { bottom: 5.5rem; } /* above the bulk b
 button.danger { background: var(--bad); color: #fff; }
 button.danger:disabled { opacity: .45; cursor: not-allowed; }
 .tile.picked { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
+.review button { white-space: nowrap; }
+.tile .review { padding-right: 0; } /* the tile's actions row already pads the right */
+.trash-group { display: flex; align-items: stretch; gap: .4rem; }
 .tile .pick {
-  position: absolute; top: .45rem; left: .45rem; z-index: 1; display: grid; place-items: center;
-  width: 1.9rem; height: 1.9rem; border-radius: 6px; background: rgba(0, 0, 0, .55); cursor: pointer;
+  display: grid; place-items: center; padding: 0 .5rem;
+  border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
 }
+.tile .pick:hover, .tile.picked .pick { border-color: var(--bad); }
 .tile .pick input { width: 1.1rem; height: 1.1rem; margin: 0; cursor: pointer; accent-color: var(--bad); }
 .actions { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
 .tile .actions { padding-right: .7rem; }

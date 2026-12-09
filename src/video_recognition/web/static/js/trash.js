@@ -31,8 +31,9 @@ if (bar) {
     bar.hidden = chosen.length === 0;
     clear.hidden = false;
     submit.disabled = chosen.length === 0;
+    const bytes = bytesOf(chosen); // 0 when the files are already gone from disk
     countLabel.textContent = chosen.length
-      ? `${chosen.length} seleccionado${chosen.length === 1 ? "" : "s"} · ${formatSize(bytesOf(chosen))}`
+      ? `${chosen.length} seleccionado${chosen.length === 1 ? "" : "s"}${bytes ? ` · ${formatSize(bytes)}` : ""}`
       : "";
     if (selectAll) {
       selectAll.checked = boxes.length > 0 && chosen.length === boxes.length;

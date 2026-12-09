@@ -136,12 +136,6 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
    that are not discarded (a statistics list), after a question. #}
 {% macro video_tile(video, every_s, next_url, trashing=false, size=0, caption=none, inplace=false, any_trash=false) -%}
 <li class="tile" {% if video.review %}data-review="{{ video.review }}"{% endif %}>
-  {% if trashing %}
-  <label class="pick" title="Marcar para borrar">
-    <input type="checkbox" name="video_ids" value="{{ video.id }}" form="bulk-trash"
-           data-size="{{ size }}" aria-label="Marcar {{ video.name }} para borrar">
-  </label>
-  {% endif %}
   <a href="/videos/{{ video.id }}" class="thumb" aria-label="Abrir {{ video.name }}"
      data-preview="/videos/{{ video.id }}/file" data-start="{{ video.start_s }}">
     <img src="/thumbs/{{ video.id }}.jpg" alt="" loading="lazy" width="480" height="270">
@@ -156,7 +150,16 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
   </div>
   <div class="actions">
     {{ review_buttons(video, next_url, inplace) }}
-    {% if trashing %}{{ trash_button(video, back=next_url if inplace else none, any_verdict=any_trash) }}{% endif %}
+    {% if trashing %}
+    {# The checkbox for `bulk_bar`, next to the tile's own trash icon. #}
+    <span class="trash-group">
+      <label class="pick" title="Marcar para borrar">
+        <input type="checkbox" name="video_ids" value="{{ video.id }}" form="bulk-trash"
+               data-size="{{ size }}" aria-label="Marcar {{ video.name }} para borrar">
+      </label>
+      {{ trash_button(video, back=next_url if inplace else none, any_verdict=any_trash) }}
+    </span>
+    {% endif %}
   </div>
 </li>
 {%- endmacro %}
