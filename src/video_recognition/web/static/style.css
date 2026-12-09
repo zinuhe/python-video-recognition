@@ -239,9 +239,11 @@ table.jobs .sort-header:hover, table.jobs th[aria-sort] { color: var(--text); }
 .dot.animal { --lane: var(--animal); }
 .dot.confirmed { background: var(--lane); }
 .dot.seen { width: .5rem; height: .5rem; border: 1.5px solid var(--lane); }
-.tile .name { font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
-.tile .summary { margin: .2rem 0 0; font-size: .85rem; color: var(--muted); }
+.tile .name { display: block; font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
+.tile .meta p { margin: .15rem 0 0; line-height: 1.35; } /* the caption and the summary, close together */
+.tile .summary { font-size: .85rem; color: var(--muted); }
 .review { display: flex; gap: .4rem; padding: .55rem .7rem .7rem; }
+.tile .review { padding-top: .45rem; padding-bottom: .6rem; }
 .review button {
   background: transparent; border: 1px solid var(--line); color: var(--muted);
   padding: .2rem .7rem; font-size: .85rem; font-weight: 600;
