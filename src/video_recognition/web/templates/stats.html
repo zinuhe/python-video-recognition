@@ -3,6 +3,14 @@
 {% block content %}
 {% set MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"] %}
 {% macro species_name(name) %}{{ "persona" if name == "person" else name }}{% endmacro %}
+{# People and white videos without a species stand apart from the animals. #}
+{% macro species_class(name) %}{{ "kind-person" if name == "person" else "kind-none" if name == "sin especie" else "" }}{% endmacro %}
+{# A count that opens its videos: the video itself when there is one, else their list. #}
+{% macro videos_link(ids, species, camera) -%}
+{%- if ids | length == 1 %}<a href="/videos/{{ ids[0] }}">1</a>
+{%- elif ids %}<a href="/stats/videos?{{ {'species': species, 'camera': camera or ''} | urlencode }}">{{ ids | length }}</a>
+{%- endif %}
+{%- endmacro %}
 {% macro month_name(ym) %}{{ MONTHS[ym[5:7] | int - 1] }} {{ ym[:4] }}{% endmacro %}
 <section class="card stats-head">
   <h1>Estadísticas</h1>
@@ -33,13 +41,13 @@
     que más aparece. Las {{ stats.heatmap | length }} especies más vistas.</p>
   <table class="heatmap">
     <thead><tr><th scope="col"><span class="visually-hidden">Especie</span></th>
-      {% for hour in range(24) %}<th scope="col">{{ hour }}</th>{% endfor %}</tr></thead>
+      {% for hour in range(24) %}<th scope="col">{{ "%02d" | format(hour) }}</th>{% endfor %}</tr></thead>
     <tbody>
     {% for row in stats.heatmap %}
       {% set row_index = loop.index0 %}
       {% set top = row.by_hour | max %}
       <tr class="{{ 'person' if row.name == 'person' else 'animal' }}">
-        <th scope="row">{{ species_name(row.name) }}</th>
+        <th scope="row" class="{{ species_class(row.name) }}">{{ species_name(row.name) }}</th>
         {% for ids in row.ids_by_hour %}
         {% set count = ids | length %}
         {% set hour = loop.index0 %}
@@ -48,7 +56,7 @@
           {# One video opens it; several open the list of that cell. The card shows on hover and focus. #}
           {% set tip = "tip-%d-%d" | format(row_index, hour) %}
           <a href="{% if count == 1 %}/videos/{{ ids[0] }}{% else %}/stats/videos?{{ {'species': row.name, 'hour': hour, 'camera': stats.camera or ''} | urlencode }}{% endif %}"
-             aria-label="{{ count }} video{{ 's' if count != 1 }} de {{ species_name(row.name) }} entre las {{ hour }}:00 y las {{ hour }}:59"
+             aria-label="{{ count }} video{{ 's' if count != 1 }} de {{ species_name(row.name) }} entre las {{ "%02d" | format(hour) }}:00 y las {{ "%02d" | format(hour) }}:59"
              aria-describedby="{{ tip }}">{{ count }}</a>
           {% set days = stats.cell_days(ids) %}
           <div class="cell-tip" id="{{ tip }}" role="tooltip">
@@ -80,10 +88,10 @@
     <tbody>
     {% for row in stats.species %}
       <tr>
-        <th scope="row">{{ species_name(row.name) }}</th>
-        <td>{{ row.videos }}</td>
-        {% if not stats.camera %}{% for camera, _ in stats.cameras %}<td class="muted">{{ row.by_camera[camera] or "" }}</td>{% endfor %}{% endif %}
-        <td>{% if row.peak_hour is not none %}{{ row.peak_hour }}:00–{{ row.peak_hour }}:59{% endif %}</td>
+        <th scope="row" class="{{ species_class(row.name) }}">{{ species_name(row.name) }}</th>
+        <td class="count">{{ videos_link(row.ids, row.name, stats.camera) }}</td>
+        {% if not stats.camera %}{% for camera, _ in stats.cameras %}<td class="count muted">{{ videos_link(row.ids_by_camera[camera], row.name, camera) }}</td>{% endfor %}{% endif %}
+        <td>{% if row.peak_hour is not none %}{{ row.peak_hour | hour_range }}{% endif %}</td>
         <td>{{ row.first or "" }}</td>
         <td>{% if row.last %}<a href="/videos/{{ row.last_video_id }}">{{ row.last }}</a>{% endif %}</td>
       </tr>

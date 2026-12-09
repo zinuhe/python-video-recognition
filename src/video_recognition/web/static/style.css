@@ -304,6 +304,8 @@ ul.checks li { break-inside: avoid; padding: .1rem 0; }
 .heatmap .person { --lane: var(--person); }
 .heatmap .animal { --lane: var(--animal); }
 .heatmap td { height: 1.7rem; text-align: center; border-radius: 4px; background: var(--bg); color: var(--text); }
+th.kind-person { color: var(--person); }
+th.kind-none { color: var(--muted); font-style: italic; }
 .heatmap td:has(.cell-tip) { position: relative; }
 .cell-tip {
   display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 5; min-width: 10.5rem;

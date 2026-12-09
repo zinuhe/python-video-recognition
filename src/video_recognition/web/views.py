@@ -294,10 +294,11 @@ def stats_videos(
     request: Request,
     db: DbDep,
     species: str,
-    hour: Annotated[int, Query(ge=0, le=23)],
+    hour: Annotated[int | None, Query(ge=0, le=23)] = None,
     camera: str | None = None,
 ) -> HTMLResponse:
-    """The videos behind one heatmap cell: a species at an hour of the day."""
+    """A species' videos (a count in the species table), or only those at an
+    hour of the day (a heatmap cell); `camera` narrows both."""
     videos = [v for i in cell_videos(current_stats(db, camera), species, hour) if (v := db.video(i))]
     clips = {v.id: parse_clip(v.path) for v in videos}
     videos.sort(key=lambda v: (clips[v.id].day or date.min, v.name), reverse=True)

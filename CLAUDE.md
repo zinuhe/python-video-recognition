@@ -183,6 +183,8 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   The home list follows queued/running jobs too: `jobs.js` polls `/api/jobs`
   and rewrites the cells marked `data-cell` until none is active. Imports of
   `format.js` are relative, so they do not get `static_url`'s cache busting.
+  Hours of the day always show two digits (`hour_range` filter in `deps.py`:
+  "04:00–04:59"; heatmap columns "04").
 - `worker.py` — one background thread runs queued jobs one at a time (YOLO
   and the vision model share the GPU). `EngineFactory` builds the per-job
   video processor; tests replace it so they need no YOLO or Ollama. Jobs left
@@ -244,7 +246,11 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   dropped ~60 such species-video pairs, e.g. cat 50 -> 37, duck 4 -> 1). Shows
   totals, a species x hour heatmap (top 10, scaled per row, server-rendered
   table with `color-mix`), a species table per camera and per-month bars;
-  `?camera=` filters. `SpeciesRow.ids_by_hour` keeps the video ids per hour
+  `?camera=` filters. In the species table each count (total and per camera)
+  links to its videos (`videos_link`: the video itself when there is one,
+  else `/stats/videos?species=&camera=`, where `hour` is optional; ids in
+  `SpeciesRow.ids` / `ids_by_camera`). Row names: persona in `--person` violet, "sin especie"
+  muted and italic (`species_class` macro, `th.kind-*`), in both tables. `SpeciesRow.ids_by_hour` keeps the video ids per hour
   (`by_hour` is their counts): a cell with one video links to it, with
   several to `/stats/videos?species=&hour=&camera=` (`stats_videos.html`,
   tiles newest first via `stats.cell_videos`, recomputed with the same

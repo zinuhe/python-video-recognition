@@ -7,6 +7,7 @@ from pathlib import Path
 
 from test_web import make_client
 
+from video_recognition.web.deps import hour_range
 from video_recognition.web.models import Review, Video
 from video_recognition.web.stats import (
     NO_SPECIES,
@@ -134,3 +135,56 @@ def test_a_cell_card_lists_its_days_by_year():
     many = Stats(0, 0, [], None, [], [], {i: date(2026, 1, i) for i in range(1, 16)})
     cell = many.cell_days(list(range(1, 16)))
     assert cell.years[0][1][0] == ("Jueves 15 ene", 1) and len(cell.years[0][1]) == 10 and cell.more == 5
+
+
+def test_hours_have_two_digits(tmp_path: Path):
+    span = hour_range(4)
+    assert span.startswith("04:00") and span.endswith("04:59")
+    with make_client(tmp_path) as client:
+        db = client.app.state.db
+        job = db.create_job(tmp_path, {})
+        db.add_video(
+            job.id,
+            Path(ARCHIVE) / "04-10-00_Pool_001.mp4",
+            white=1,
+            result=json.dumps({"labels": {"fox": {}}}),
+        )
+        page = client.get("/stats").text
+        assert '<th scope="col">04</th>' in page
+        assert "entre las 04:00 y las 04:59" in page
+        assert f"<td>{span}</td>" in page
+
+
+def test_people_and_no_species_rows_stand_apart(tmp_path: Path):
+    with make_client(tmp_path) as client:
+        db = client.app.state.db
+        job = db.create_job(tmp_path, {})
+        for name, labels in [("10-00-00_Pool_001.mp4", ["person"]), ("11-00-00_Pool_002.mp4", [])]:
+            db.add_video(
+                job.id, Path(ARCHIVE) / name, white=1, result=json.dumps({"labels": {k: {} for k in labels}})
+            )
+        page = client.get("/stats").text
+        assert page.count('<th scope="row" class="kind-person">persona</th>') == 2  # heatmap and table
+        assert page.count('<th scope="row" class="kind-none">sin especie</th>') == 2
+
+
+def test_species_table_counts_open_their_videos(tmp_path: Path):
+    with make_client(tmp_path) as client:
+        db = client.app.state.db
+        job = db.create_job(tmp_path, {})
+        ids = {
+            name: db.add_video(
+                job.id, Path(ARCHIVE) / name, white=1, result=json.dumps({"labels": {"raccoon": {}}})
+            )
+            for name in ("22-10-00_Pool_001.mp4", "23-40-00_Pool_002.mp4", "03-00-00_Patio_003.mp4")
+        }
+        page = client.get("/stats").text
+        assert '<a href="/stats/videos?species=raccoon&amp;camera=">3</a>' in page  # all of them
+        assert '<a href="/stats/videos?species=raccoon&amp;camera=Pool">2</a>' in page
+        assert f'<a href="/videos/{ids["03-00-00_Patio_003.mp4"]}">1</a>' in page
+
+        listing = client.get("/stats/videos", params={"species": "raccoon"}).text
+        assert "<h1>raccoon</h1>" in listing and "3 videos con raccoon," in listing
+        pool = client.get("/stats/videos", params={"species": "raccoon", "camera": "Pool"}).text
+        assert "<h1>raccoon · Pool</h1>" in pool and "03-00-00_Patio_003.mp4" not in pool
+        assert "2 videos con raccoon en Pool," in pool

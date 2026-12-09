@@ -98,6 +98,8 @@ class SpeciesRow:
     videos: int = 0
     by_camera: Counter = field(default_factory=Counter)
     ids_by_hour: list[list[int]] = field(default_factory=lambda: [[] for _ in range(24)])  # video ids
+    ids: list[int] = field(default_factory=list)  # every video id
+    ids_by_camera: defaultdict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
     first: date | None = None
     last: date | None = None
     last_video_id: int | None = None  # the most recent clip, to open it
@@ -176,6 +178,8 @@ def compute(
             row = rows.setdefault(name, SpeciesRow(name))
             row.videos += 1
             row.by_camera[clip.camera] += 1
+            row.ids.append(video.id)
+            row.ids_by_camera[clip.camera].append(video.id)
             if clip.hour is not None:
                 row.ids_by_hour[clip.hour].append(video.id)
             if clip.day:
@@ -194,10 +198,16 @@ def compute(
     )
 
 
-def cell_videos(stats: Stats, species: str, hour: int) -> list[int]:
-    """Ids of the videos behind one heatmap cell (any species, not only the top rows)."""
+def cell_videos(stats: Stats, species: str, hour: int | None = None) -> list[int]:
+    """Ids of a species' videos (any species, not only the heatmap's rows):
+    all of them, or those at one hour of the day (a heatmap cell). The
+    camera filter is the one `stats` was computed with."""
     row = next((r for r in stats.species if r.name == species), None)
-    return row.ids_by_hour[hour] if row and 0 <= hour < 24 else []
+    if row is None:
+        return []
+    if hour is None:
+        return row.ids
+    return row.ids_by_hour[hour] if 0 <= hour < 24 else []
 
 
 @dataclass

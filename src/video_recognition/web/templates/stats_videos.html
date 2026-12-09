@@ -1,15 +1,16 @@
 {% extends "base.html" %}
 {% from "macros.html" import detection_legend, video_tile %}
 {% set name = "persona" if species == "person" else species %}
-{% block title %}{{ name }} · {{ hour }}:00{% endblock %}
+{% block title %}{{ name }}{% if hour is not none %} · {{ "%02d" | format(hour) }}:00{% endif %}{% endblock %}
 {% block scripts %}
 <script type="module" src="{{ static_url('js/preview.js') }}"></script>
 {% endblock %}
 {% block content %}
 <section class="card">
   <p class="small"><a href="/stats{% if camera %}?camera={{ camera | urlencode }}{% endif %}">← Estadísticas</a></p>
-  <h1>{{ name }} · {{ hour }}:00–{{ hour }}:59{% if camera %} · {{ camera }}{% endif %}</h1>
-  <p class="muted small">{{ videos | length }} video{{ "s" if videos | length != 1 }} con {{ name }} a esa hora,
+  <h1>{{ name }}{% if hour is not none %} · {{ hour | hour_range }}{% endif %}{% if camera %} · {{ camera }}{% endif %}</h1>
+  <p class="muted small">{{ videos | length }} video{{ "s" if videos | length != 1 }} con {{ name }}
+    {%- if hour is not none %} a esa hora{% endif %}{% if camera %} en {{ camera }}{% endif %},
     del más reciente al más antiguo.</p>
 </section>
 {% if videos %}
@@ -23,6 +24,6 @@
     {% endfor %}
   </ul>
 {% else %}
-  <p class="muted">Ya no hay videos en esta casilla.</p>
+  <p class="muted">Ya no hay videos aquí.</p>
 {% endif %}
 {% endblock %}
