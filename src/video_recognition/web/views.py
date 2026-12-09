@@ -277,18 +277,27 @@ def trash_redirect(job_id: int, result: TrashResult) -> RedirectResponse:
 
 @router.post("/videos/{video_id}/trash")
 def trash_one(
-    video: VideoDep, db: DbDep, trash: TrashDep, video_page: Annotated[bool, Form()] = False
+    video: VideoDep,
+    db: DbDep,
+    trash: TrashDep,
+    video_page: Annotated[bool, Form()] = False,
+    next_url: Annotated[str | None, Form(alias="next")] = None,
 ) -> RedirectResponse:
-    """The grid's trash icon: a discarded video, then back to that tab. With
-    `video_page` (the video page's button) any verdict, then on to the next
-    video, or the previous one, or the job when it was the last."""
-    if not video_page:
+    """Three buttons post here. A job grid's trash icon: a discarded video,
+    then back to that tab. The video page's (`video_page`): any verdict, then
+    on to the next video, or the previous one, or the job when it was the
+    last. A statistics list's icon (`next`): any verdict, then back there.
+    The last two ask first in the browser when the video is not discarded."""
+    if not (video_page or next_url):
         return trash_redirect(video.job_id, trash_videos([video], db, trash))
     prev_id, next_id = neighbours(db, video)
     tab = video.tab
     result = trash_videos([video], db, trash, any_verdict=True)
     if video.id in result.skipped:
         raise HTTPException(status.HTTP_409_CONFLICT, result.skipped[video.id])
+    if next_url and not video_page:
+        back = local_url(next_url, "/stats")
+        return redirect(f"{back}{'&' if '?' in back else '?'}moved={video.id}")
     if after := next_id or prev_id:
         return redirect(f"/videos/{after}?moved={video.id}")
     return redirect(f"/jobs/{video.job_id}?" + urlencode({"tab": tab, "trashed": 1, "not_trashed": 0}))
@@ -321,18 +330,26 @@ def stats_videos(
     species: str,
     hour: Annotated[int | None, Query(ge=0, le=23)] = None,
     camera: str | None = None,
+    moved: int | None = None,
 ) -> HTMLResponse:
     """A species' videos (a count in the species table), or only those at an
-    hour of the day (a heatmap cell); `camera` narrows both."""
+    hour of the day (a heatmap cell); `camera` narrows both. `moved` is the
+    video just trashed from this list."""
     videos = [v for i in cell_videos(current_stats(db, camera), species, hour) if (v := db.video(i))]
     clips = {v.id: parse_clip(v.path) for v in videos}
     videos.sort(key=lambda v: (clips[v.id].day or date.min, v.name), reverse=True)
+    # This list again, without `moved`: where reviews and the trash icon return.
+    query = {"species": species, "hour": hour, "camera": camera}
+    back = "/stats/videos?" + urlencode({k: v for k, v in query.items() if v is not None})
+    trashed = db.video(moved) if moved is not None else None
     return templates.TemplateResponse(
         request,
         "stats_videos.html",
         {
             "species": species,
             "hour": hour,
+            "back": back,
+            "moved": trashed if trashed and trashed.deleted_at else None,
             "camera": camera or None,
             "videos": videos,
             "clips": clips,

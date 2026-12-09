@@ -205,8 +205,11 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   `trash_videos(any_verdict=True)`) moves any video not yet trashed, white
   ones too; trash.js asks first (`data-confirm`) when it is not discarded.
   It then opens the next video (else the previous, else the job's tab) with
-  `?moved=` for the flash (`views.neighbours`). The grid, bulk form and API
-  stay discarded-only. Trashed videos do not count in the statistics, white
+  `?moved=` for the flash (`views.neighbours`). The statistics lists
+  (`stats_videos.html`) have the same for each tile: `video_tile(trash_back=)`
+  sends the list's URL as `next`, and the route returns there with `?moved=`
+  (`local_url`, so only this site). The job grids, bulk form and API stay
+  discarded-only. Trashed videos do not count in the statistics, white
   or discarded (`stats.compute` skips `deleted_at`; user's choice).
 - `db.py` — plain sqlite3, one connection per call (WAL), returns the
   dataclasses. `update_job`/`add_video` only accept whitelisted columns.

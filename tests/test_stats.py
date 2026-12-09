@@ -210,3 +210,33 @@ def test_trashed_videos_do_not_count(tmp_path: Path):
         db.mark_deleted(vid)
         assert ">fox</th>" not in client.get("/stats").text
         assert "04-10-00_Pool_001.mp4" not in client.get("/stats/videos", params={"species": "fox"}).text
+
+
+def test_a_statistics_list_can_trash_its_videos(tmp_path: Path):
+    moved: list[Path] = []
+    day = tmp_path / "24-06" / "24-06-25"  # a camera archive day folder
+    day.mkdir(parents=True)
+    with make_client(tmp_path, trash=moved.append) as client:
+        db = client.app.state.db
+        job = db.create_job(tmp_path, {})
+        result = json.dumps({"labels": {"fox": {}}})
+        ids = []
+        for name in ("04-10-00_Pool_001.mp4", "05-10-00_Pool_002.mp4"):
+            (day / name).write_bytes(b"")
+            ids.append(db.add_video(job.id, day / name, white=1, result=result, summary="animal 6 s · fox"))
+        a, b = ids
+        back = "/stats/videos?species=fox&camera=Pool"
+        listing = client.get(back).text
+        assert listing.count(f'name="next" value="{back.replace("&", "&amp;")}"') == 4  # review + trash
+        assert "Este video es white (animal 6 s · fox). ¿Moverlo a la papelera?" in listing  # asks first
+
+        r = client.post(f"/videos/{a}/trash", data={"next": back}, follow_redirects=False)
+        assert r.headers["location"] == f"{back}&moved={a}"
+        assert moved == [day / "04-10-00_Pool_001.mp4"]
+        after = client.get(r.headers["location"]).text
+        assert "04-10-00_Pool_001.mp4</a> movido a la papelera" in after
+        assert "1 video con fox en Pool," in after and f"/videos/{b}" in after
+
+        # only pages of this site
+        r = client.post(f"/videos/{b}/trash", data={"next": "https://example.com/x"}, follow_redirects=False)
+        assert r.headers["location"] == f"/stats?moved={b}"

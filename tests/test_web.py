@@ -47,8 +47,8 @@ def fake_engines(settings):
     return process
 
 
-def make_client(tmp_path: Path, engines=fake_engines) -> TestClient:
-    app = create_app(tmp_path / "data", engines=engines, start_worker=False)
+def make_client(tmp_path: Path, engines=fake_engines, **options) -> TestClient:
+    app = create_app(tmp_path / "data", engines=engines, start_worker=False, **options)
     return TestClient(app, base_url=BASE)
 
 

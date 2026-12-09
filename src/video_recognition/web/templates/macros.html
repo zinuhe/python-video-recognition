@@ -28,15 +28,17 @@
 
 
 {# Move one discarded video to the Trash. #}
-{# `video_page`: the video page's button, for any verdict; it asks first when
-   the video is not discarded (trash.js reads data-confirm). #}
-{% macro trash_button(video, label=false, video_page=false) -%}
+{# `video_page` (the video page's button) or `back` (a statistics list, the
+   page to return to): any verdict, and it asks first when the video is not
+   discarded (trash.js reads data-confirm). #}
+{% macro trash_button(video, label=false, video_page=false, back=none) -%}
 <form method="post" action="/videos/{{ video.id }}/trash" class="trash"
-  {%- if video_page and not video.can_trash %} data-confirm="
+  {%- if (video_page or back) and not video.can_trash %} data-confirm="
   {%- if video.tab == 'white' %}Este video es white ({{ video.summary }}).{% else %}Este video no está en Descartados.{% endif %}
   {{- ' ' }}¿Moverlo a la papelera?
 Se puede recuperar desde la Papelera del Finder."{% endif %}>
   {% if video_page %}<input type="hidden" name="video_page" value="true">{% endif %}
+  {% if back %}<input type="hidden" name="next" value="{{ back }}">{% endif %}
   <button class="icon danger" title="Mover a la papelera" aria-label="Mover {{ video.name }} a la papelera">🗑{% if label %} Mover a la papelera{% endif %}</button>
 </form>
 {%- endmacro %}
@@ -96,7 +98,9 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
 {# One video in a grid: thumbnail (hover preview), detection bar, name and
    review buttons. With `trashing`, a checkbox for the bulk-trash form, its
    size and a trash button; `caption` is an extra line (e.g. the day). #}
-{% macro video_tile(video, every_s, next_url, trashing=false, size=0, caption=none) -%}
+{# `trashing`: the discarded tab (checkbox, size, trash icon). `trash_back`: a
+   trash icon for any verdict that returns to that page (statistics lists). #}
+{% macro video_tile(video, every_s, next_url, trashing=false, size=0, caption=none, trash_back=none) -%}
 <li class="tile" {% if video.review %}data-review="{{ video.review }}"{% endif %}>
   {% if trashing %}
   <label class="pick" title="Marcar para borrar">
@@ -118,7 +122,8 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
   </div>
   <div class="actions">
     {{ review_buttons(video, next_url) }}
-    {% if trashing %}{{ trash_button(video) }}{% endif %}
+    {% if trashing %}{{ trash_button(video) }}
+    {% elif trash_back %}{{ trash_button(video, back=trash_back) }}{% endif %}
   </div>
 </li>
 {%- endmacro %}
