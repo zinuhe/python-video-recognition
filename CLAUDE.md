@@ -34,6 +34,14 @@ user's note "Procesamiento de videos" in the vault, outside this repo.
   videos, ~4.5 min, no verdict changed. `--all` uses `db.videos_mentioning`
   (also seen-only names and vision answers) to apply a rule change; it keeps
   matching afterwards, so it is not the default.
+- `uv lock --upgrade --exclude-newer "7 days" && uv sync` — update the
+  dependencies, skipping releases younger than a week: compromised releases
+  are usually caught within days (the user asked for updates after a wave of
+  supply-chain attacks, 2026-12-09). The cutoff is not stored in `uv.lock`, so
+  a plain `uv sync` does not re-resolve. Then check the locked versions
+  against OSV (`uv export --no-hashes --all-groups` to `api.osv.dev/v1/querybatch`),
+  run the tests and one real video through the CLI (tests do not use YOLO).
+  Restart the web UI afterwards: a running server keeps the old modules.
 - `uv run ruff format . && uv run ruff check .` — format and lint (must pass)
 - `uv run pytest` — tests (no YOLO or Ollama needed: synthetic videos and a
   fake vision model)

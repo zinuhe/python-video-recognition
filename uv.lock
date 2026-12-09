@@ -1154,15 +1154,15 @@ wheels = [
 
 [[package]]
 name = "ollama"
-version = "0.6.3"
+version = "0.6.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b8/97/eeafe65594e4f4b25e443e068ef7d83aa3105b023e12e1c408c38669fc07/ollama-0.6.3.tar.gz", hash = "sha256:41fc49a8095c4a75939c4c1f8582e4d0671692fb6eac2a5a7ede8c9872b67096", size = 56868, upload-time = "2026-09-29T01:26:51.906Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1d/c7/1e6df27a59dac4c51132c2bcf4fd6dea5459c1c3d82555da1ca21498ce87/ollama-0.6.4.tar.gz", hash = "sha256:7ebaf0f33155fb8386a08706e9ff24b0d05a31084300e57a8cc6f96f1e0cf0b6", size = 59987, upload-time = "2026-12-01T18:50:48.469Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/64/87505d9e006461233c21c8e66dc1ecee49c996090584b216abd0dd4a8322/ollama-0.6.3-py3-none-any.whl", hash = "sha256:6a20bc42c1a5f889295d7ec490d35e5132fc31f339561530f43a8abd4dbfe508", size = 16603, upload-time = "2026-09-29T01:26:50.451Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/52/f7c2a6d544af62af71061edda557ab4df6d5bc36ba97a5642c99e84be84e/ollama-0.6.4-py3-none-any.whl", hash = "sha256:6e872dd8265841896c8db5c48509ce2b7eacc825ba09e2c973d5936be6fbc622", size = 16943, upload-time = "2026-12-01T18:50:47.276Z" },
 ]
 
 [[package]]
@@ -1187,14 +1187,14 @@ wheels = [
 
 [[package]]
 name = "opentelemetry-api"
-version = "1.45.2"
+version = "1.45.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/19/14/cf3a6b6448849656e1e5f4e2101f3988dc6789724050096aba1bc5ccf592/opentelemetry_api-1.45.2.tar.gz", hash = "sha256:d7b0008e21e5fd61cbe7a7f34ca3b6905a78ab677d9bc395e299359c75cda6b4", size = 73277, upload-time = "2026-10-29T17:29:37.888Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c1/6f/232335085d0f5b1fd61fcbae1099a2d433ac4d0e5ab5f8423a1a9861a8d8/opentelemetry_api-1.45.3.tar.gz", hash = "sha256:3b8b2769fffe5118a310c93639da9c02cbbcfde488866c721b0e7bc0d67a4ab5", size = 73279, upload-time = "2026-12-01T09:38:28.314Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a9/2d/610db864d7513158cebb8f36cc88e67e73bd6c7aa1905ef18d89e1281c81/opentelemetry_api-1.45.2-py3-none-any.whl", hash = "sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34", size = 60335, upload-time = "2026-10-29T17:29:06.955Z" },
+    { url = "https://files.pythonhosted.org/packages/47/20/9cae605f31522831fdda12161c543b011295177d5179dcf48b3f3d89913c/opentelemetry_api-1.45.3-py3-none-any.whl", hash = "sha256:7b9fcabfdfda5167446caa86641f085915fc1eb7ea9cbd23038c861f6a3c02bf", size = 60336, upload-time = "2026-12-01T09:38:07.013Z" },
 ]
 
 [[package]]
@@ -1790,7 +1790,7 @@ wheels = [
 
 [[package]]
 name = "ultralytics"
-version = "8.4.220"
+version = "8.4.225"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "matplotlib" },
@@ -1806,21 +1806,21 @@ dependencies = [
     { name = "ultralytics-platform" },
     { name = "ultralytics-thop" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e5/75/0301078a3c99ade5f6131365246a0865bb882027efec11ecd2ce0af6ffe7/ultralytics-8.4.220.tar.gz", hash = "sha256:90038afc3f6176df2ff27218e949c2ab77798b686572e1991b2db8bb32656f32", size = 1335455, upload-time = "2026-11-26T18:17:30.901Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/42/43/e90109ad861458ff3eccbd39d6d6f8fe9c088c50833f07665499d40a12b2/ultralytics-8.4.225.tar.gz", hash = "sha256:cb60f958a7207939e7d7d789ba4a0421035783905f1567535fb018d74503f260", size = 1338731, upload-time = "2026-12-01T23:38:19.895Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ff/12/5b23f249cdad87909b55128f505b9f032204cf0774fe5a476ed47fd264d3/ultralytics-8.4.220-py3-none-any.whl", hash = "sha256:c5368c14600e043781354b8223b53d8ff5fcd65b350c843188203c29e39b0b06", size = 1474699, upload-time = "2026-11-26T18:17:26.551Z" },
+    { url = "https://files.pythonhosted.org/packages/61/09/bebee8194e075c7085122d0552f6ce39f226cd513b948f4f2b915a47a2f9/ultralytics-8.4.225-py3-none-any.whl", hash = "sha256:04eaa16b5bd4ff00cc7ff5ba6f96acc0a6ed2cc8071642078251012ea512bed7", size = 1477235, upload-time = "2026-12-01T23:38:14.913Z" },
 ]
 
 [[package]]
 name = "ultralytics-platform"
-version = "0.1.122"
+version = "0.1.127"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4a/62/23d8b319b479e55b1c725563a4cc85cba050141b7855ccaab7e0c537fc65/ultralytics_platform-0.1.122.tar.gz", hash = "sha256:fb18fa1d98a9faab564bf971708cb43714de4ee21503bde7c4e03c97e491b046", size = 95743, upload-time = "2026-11-28T00:26:02.092Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/48/07/d2706d9bd22ecbff161e73d57d7f96675a1572081e7197805221dfaa3cc5/ultralytics_platform-0.1.127.tar.gz", hash = "sha256:13558fe8c8d872c17e86bae51d9a57082e19069434c97b5baa996dbeabc754a8", size = 96775, upload-time = "2026-12-02T00:32:51.584Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e0/e7/4ef5f0c590c18932397f31587142e759570f6182bf6b07b95d8bd20df9c7/ultralytics_platform-0.1.122-py3-none-any.whl", hash = "sha256:5aeec33cb051daf746d58fa91880805739ceb8c4d7ffd3b8493d991bc28cab05", size = 104196, upload-time = "2026-11-28T00:26:00.981Z" },
+    { url = "https://files.pythonhosted.org/packages/77/69/6f5bc5c6e50ae77fb376abbe292b52874c39cd1cf4470c0da81a109d2581/ultralytics_platform-0.1.127-py3-none-any.whl", hash = "sha256:b9607cc4df07bc8c576169b3cb6b6ff6fa66cfa25e99fe345bfc2603d727125a", size = 106222, upload-time = "2026-12-02T00:32:50.069Z" },
 ]
 
 [[package]]
