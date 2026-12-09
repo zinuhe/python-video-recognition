@@ -40,7 +40,7 @@
 <form method="post" action="/videos/{{ video.id }}/trash" class="trash"
   {%- if back %} data-inplace{% endif %}
   {%- if (video_page or any_verdict) and not video.can_trash %} data-confirm="
-  {%- if video.tab == 'white' %}Este video es white ({{ video.summary }}).{% else %}Este video no está en Descartados.{% endif %}
+  {%- if video.tab == 'white' %}Este video es white ({{ video.shown_summary }}).{% else %}Este video no está en Descartados.{% endif %}
   {{- ' ' }}¿Moverlo a la papelera?
 Se puede recuperar desde la Papelera del Finder."{% endif %}>
   {% if video_page %}<input type="hidden" name="video_page" value="true">{% endif %}
@@ -145,7 +145,7 @@ Se puede recuperar desde la Papelera del Finder."{% endif %}>
   <div class="meta">
     <a href="/videos/{{ video.id }}" class="name">{{ video.name }}</a>
     {% if caption %}<p class="muted small">{{ caption }}</p>{% endif %}
-    <p class="summary">{{ video.summary }}{% if trashing and size %} · {{ size | filesizeformat }}{% endif %}</p>
+    <p class="summary">{{ video.shown_summary }}{% if trashing and size %} · {{ size | filesizeformat }}{% endif %}</p>
     {{ review_note(video) }}
   </div>
   <div class="actions">

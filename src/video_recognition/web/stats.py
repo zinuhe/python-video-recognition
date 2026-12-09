@@ -83,8 +83,33 @@ def species_of(
     A species confirmed in a single frame is left out too when another one of
     its category has more frames in the video: that is nearly always the same
     animal named differently for a moment (a far-away dog that the vision
-    model called "duck" once, between "dog" answers)."""
+    model called "duck" once, between "dog" answers).
+
+    Animals the user set on the video page (`Video.manual_species`) replace
+    the models' animals; people stay as the models saw them."""
     aliases = aliases or {}
+    labels = models_species(video, impossible, aliases)
+    if video.manual_species is not None:
+        people = [name for name in labels if label_category(name) == "person"]
+        animals = dict.fromkeys(aliases.get(name, name) for name in video.manual_species)
+        labels = people + [name for name in animals if name not in impossible]
+    return labels or [NO_SPECIES]
+
+
+def animal_species(
+    video: Video, impossible: Collection[str] = (), aliases: Mapping[str, str] | None = None
+) -> list[str]:
+    """The animals a video counts as in the statistics (the video page's
+    chips): the user's if set, else the models'."""
+    return [
+        name
+        for name in species_of(video, impossible, aliases)
+        if name != NO_SPECIES and label_category(name) != "person"
+    ]
+
+
+def models_species(video: Video, impossible: Collection[str], aliases: Mapping[str, str]) -> list[str]:
+    """`species_of` without the user's species: what the models confirmed."""
     frames: dict[str, int] = {}
     for name, stats in (video.result or {}).get("labels", {}).items():
         name = aliases.get(name, name)
@@ -93,8 +118,7 @@ def species_of(
     most: dict[str, int] = {}
     for name, count in frames.items():
         most[label_category(name)] = max(most.get(label_category(name), 0), count)
-    labels = [name for name, count in frames.items() if count != 1 or most[label_category(name)] == 1]
-    return labels or [NO_SPECIES]
+    return [name for name, count in frames.items() if count != 1 or most[label_category(name)] == 1]
 
 
 @dataclass

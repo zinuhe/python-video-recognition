@@ -289,6 +289,21 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   and moves names joined into the new alias along with it. In the data then
   (2026-12-08) only marmot/groundhog were truly one animal; rat/mouse,
   duck/bird and rodent are left apart on purpose.
+- Species by hand (user's request, 2026-12-08: a night raccoon the models
+  called cat, raccoon, fox and dog): `videos.manual_species` (JSON list, NULL
+  = the models'; added by migration) replaces the models' animals in
+  `stats.species_of`; people stay as detected, aliases and the impossible
+  list still apply. The video page's species card shows the counted animals
+  as chips (`stats.animal_species`): × removes one, the field adds one
+  (`POST /videos/{id}/species` with `remove` / `add` / `reset`, forms aim at
+  `#species-title` so the page stays on the card, errors re-render with 422;
+  API `PUT /api/videos/{id}/species`, null resets). `services.set_species`
+  validates like the impossible list, stores main names, stores None when the
+  list equals the models' (not a correction), and sets the review to white
+  when an animal is added to a discarded video. `Video.shown_summary` puts
+  the user's species in the summary line (tiles, video header). Rows updated
+  in place (backfill, impossible, motion recheck) keep it, like reviews; a
+  new job's rows start without it. Not trashed videos only.
 - `stats.py` + `/stats` ("Estadísticas" in the nav): over `db.latest_videos()`
   (each path once, newest job). Camera and hour come from Blink's file name
   `HH-MM-SS_<Camera>_NNN.mp4`, the day from the `YY-MM-DD` folder

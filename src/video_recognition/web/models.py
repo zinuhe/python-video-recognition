@@ -97,6 +97,7 @@ class Video:
     review: Review | None
     reviewed_at: str | None
     deleted_at: str | None = None
+    manual_species: list[str] | None = None  # animals set by the user; None: the models' ones
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Self:
@@ -105,6 +106,8 @@ class Video:
         data["categories"] = json.loads(data["categories"])
         data["result"] = json.loads(data["result"]) if data["result"] else None
         data["review"] = Review(data["review"]) if data["review"] else None
+        if data.get("manual_species") is not None:
+            data["manual_species"] = json.loads(data["manual_species"])
         return cls(**data)
 
     @property
@@ -118,6 +121,16 @@ class Video:
     def corrected(self) -> bool:
         """The user overrode the automatic verdict."""
         return self.review is not None and self.review != (Review.WHITE if self.white else Review.DISCARDED)
+
+    @property
+    def shown_summary(self) -> str:
+        """The stored summary line; with species set by hand, those replace the
+        models' names after the " · " (people stay as detected)."""
+        if self.manual_species is None:
+            return self.summary
+        head, _, _ = self.summary.partition(" · ")
+        people = ["person"] if "person" in (self.result or {}).get("labels", {}) else []
+        return f"{head} · {', '.join(people + self.manual_species) or 'sin especie'}"
 
     @property
     def tab(self) -> str:
@@ -196,6 +209,7 @@ class VideoOut(BaseModel):
     seconds: float | None
     reviewed_at: str | None
     deleted_at: str | None  # moved to the Trash
+    manual_species: list[str] | None  # animal species set by the user; null: the models' ones
 
 
 class VideoDetailOut(VideoOut):
@@ -204,6 +218,12 @@ class VideoDetailOut(VideoOut):
 
 class ReviewIn(BaseModel):
     review: Review | None  # null clears it and the automatic verdict applies again
+
+
+class SpeciesIn(BaseModel):
+    # The animals in the video, replacing the models' ones (people stay as
+    # detected); null goes back to the models' species.
+    species: list[str] | None
 
 
 class FolderEntry(BaseModel):

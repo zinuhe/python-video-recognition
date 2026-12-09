@@ -12,7 +12,8 @@ from send2trash import send2trash
 
 from ..pipeline import Settings
 from .db import Database
-from .models import Job, JobCreate, JobStatus, Video
+from .models import Job, JobCreate, JobStatus, Review, Video
+from .stats import animal_species
 from .worker import Worker, recheck_candidates
 
 
@@ -96,6 +97,34 @@ def add_impossible(name: str, db: Database) -> str | None:
     if name in current:
         return f"{name} ya está en la lista"
     db.set_impossible_species([*current, name])
+    return None
+
+
+def set_species(video: Video, names: list[str] | None, db: Database) -> str | None:
+    """The user's animal species for one video, replacing the models' ones
+    (None goes back to those); returns why not, or None.
+
+    Names are checked like the impossible list's and stored under their main
+    name (aliases). A list equal to the models' is stored as None, so the video
+    is not marked as corrected for nothing. An animal on a discarded video
+    makes it white: the user says it is there."""
+    if names is not None:
+        impossible, aliases = db.impossible_species(), db.species_aliases()
+        clean: list[str] = []
+        for raw in names:
+            name = normalize_species(raw)
+            if problem := species_problem(name):
+                return problem
+            name = aliases.get(name, name)
+            if name in impossible:
+                return f"{name} está en la lista de animales que no pueden estar en el patio"
+            if name not in clean:
+                clean.append(name)
+        models = animal_species(replace(video, manual_species=None), impossible, aliases)
+        names = None if set(clean) == set(models) else clean
+    db.set_manual_species(video.id, names)
+    if names and video.verdict == Review.DISCARDED:
+        db.set_review(video.id, Review.WHITE)
     return None
 
 

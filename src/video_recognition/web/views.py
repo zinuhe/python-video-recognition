@@ -8,7 +8,7 @@ progress, keyboard shortcuts and seeking.
 import mimetypes
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request, status
@@ -31,9 +31,10 @@ from .services import (
     remove_alias,
     remove_impossible,
     reviews_csv,
+    set_species,
     trash_videos,
 )
-from .stats import Stats, cell_videos, parse_clip, species_lines
+from .stats import Stats, animal_species, cell_videos, parse_clip, species_lines
 from .stats import compute as compute_stats
 from .worker import recheck_candidates
 
@@ -225,21 +226,54 @@ def video_page(
     """`t` starts the player there (a dot of the detection bar), instead of
     where the interesting part starts. `moved` is the video just trashed from
     its own page, which led here."""
-    prev_id, next_id = neighbours(db, video)
     trashed = db.video(moved) if moved is not None else None
-    return templates.TemplateResponse(
-        request,
-        "video.html",
-        {
-            "video": video,
-            "start_s": t if t is not None and t >= 0 else video.start_s,
-            "job": db.job(video.job_id),
-            "prev_id": prev_id,
-            "next_id": next_id,
-            "moved": trashed if trashed and trashed.deleted_at else None,
-            "species": species_lines(video.result or {}, db.impossible_species(), db.species_aliases()),
-        },
-    )
+    context = video_context(db, video) | {"moved": trashed if trashed and trashed.deleted_at else None}
+    if t is not None and t >= 0:
+        context["start_s"] = t
+    return templates.TemplateResponse(request, "video.html", context)
+
+
+def video_context(db: Database, video: Video) -> dict[str, Any]:
+    prev_id, next_id = neighbours(db, video)
+    impossible, aliases = db.impossible_species(), db.species_aliases()
+    return {
+        "video": video,
+        "start_s": video.start_s,
+        "job": db.job(video.job_id),
+        "prev_id": prev_id,
+        "next_id": next_id,
+        "species": species_lines(video.result or {}, impossible, aliases),
+        # The animals it counts as (the user's if set) and the names to pick from.
+        "counted": animal_species(video, impossible, aliases),
+        "species_names": [s for s in db.seen_species() if s not in NOT_ANIMALS and s not in impossible],
+    }
+
+
+@router.post("/videos/{video_id}/species", response_class=HTMLResponse)
+def edit_species(
+    request: Request,
+    video: VideoDep,
+    db: DbDep,
+    add: Annotated[str, Form()] = "",
+    remove: Annotated[str | None, Form()] = None,
+    reset: Annotated[bool, Form()] = False,
+) -> Response:
+    """The video page's species chips: `remove` one, `add` one, or `reset` to
+    the models' species. Changes the list the statistics count."""
+    if video.deleted_at:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El video ya está en la papelera")
+    names = None
+    if not reset:
+        names = animal_species(video, db.impossible_species(), db.species_aliases())
+        names = [n for n in names if n != remove] if remove is not None else [*names, add]
+    if problem := set_species(video, names, db):
+        return templates.TemplateResponse(
+            request,
+            "video.html",
+            video_context(db, video) | {"species_value": add, "species_error": problem},
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    return redirect(f"/videos/{video.id}#species-title")
 
 
 @router.get("/videos/{video_id}/file")

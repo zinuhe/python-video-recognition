@@ -13,13 +13,22 @@ from .models import (
     JobOut,
     ReviewIn,
     SpeciesAliases,
+    SpeciesIn,
     TrashIn,
     TrashOut,
     VideoDetailOut,
     VideoOut,
     VideosTrashIn,
 )
-from .services import cancel_job, queue_job, queue_recheck, set_aliases, set_impossible, trash_videos
+from .services import (
+    cancel_job,
+    queue_job,
+    queue_recheck,
+    set_aliases,
+    set_impossible,
+    set_species,
+    trash_videos,
+)
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -71,6 +80,18 @@ def read_video(video: VideoDep) -> VideoDetailOut:
 @router.put("/videos/{video_id}/review")
 def set_review(video: VideoDep, body: ReviewIn, db: DbDep) -> VideoOut:
     db.set_review(video.id, body.review)
+    return VideoOut.model_validate(db.video(video.id))
+
+
+@router.put("/videos/{video_id}/species")
+def set_video_species(video: VideoDep, body: SpeciesIn, db: DbDep) -> VideoOut:
+    """The animals in the video as the user sees them, replacing the models'
+    ones in the statistics (people stay as detected); null goes back to the
+    models' species. An animal on a discarded video makes it white."""
+    if video.deleted_at:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El video ya está en la papelera")
+    if problem := set_species(video, body.species, db):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, problem)
     return VideoOut.model_validate(db.video(video.id))
 
 

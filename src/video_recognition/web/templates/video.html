@@ -25,8 +25,8 @@
     <p class="muted small folder">{{ video.path }}</p>
     <p>
       {% if video.error %}<span class="status failed">error</span> {{ video.error }}
-      {% elif video.verdict == "white" %}<span class="status done">white</span> {{ video.summary }}
-      {% else %}<span class="status stopped">descartado</span> {{ video.summary }}{% endif %}
+      {% elif video.verdict == "white" %}<span class="status done">white</span> {{ video.shown_summary }}
+      {% else %}<span class="status stopped">descartado</span> {{ video.shown_summary }}{% endif %}
     </p>
     <p>{{ review_note(video) }}</p>
     {% if video.seconds is not none %}<p class="muted small">Analizado en {{ "%.1f" | format(video.seconds) }} s</p>{% endif %}
@@ -77,6 +77,37 @@
 
   <section class="card" aria-labelledby="species-title">
     <h2 id="species-title">Especies</h2>
+    {% set manual = video.manual_species is not none %}
+    {% if video.result and not video.deleted_at %}
+    {# The animals the statistics count for this video; the user can fix them. #}
+    <p class="muted small">
+      {%- if manual %}<span class="note corrected">corregidas a mano</span> · {% endif -%}
+      Las que cuentan en Estadísticas. Quita las que sobran o añade la que falte; las personas siguen
+      como las vio el sistema.</p>
+    <ul class="chips" aria-label="Especies que cuentan">
+      {% for name in counted %}
+      <li><form method="post" action="/videos/{{ video.id }}/species#species-title">
+        <input type="hidden" name="remove" value="{{ name }}">
+        <span>{{ name }}</span><button class="chip-remove" aria-label="Quitar {{ name }}" title="Quitar">×</button>
+      </form></li>
+      {% else %}
+      <li class="muted">Ningún animal.</li>
+      {% endfor %}
+    </ul>
+    <form method="post" action="/videos/{{ video.id }}/species#species-title" class="add-species" novalidate>
+      <label for="add-species" class="visually-hidden">Especie que añadir</label>
+      <input id="add-species" name="add" list="species-names" placeholder="p. ej. raccoon" autocomplete="off"
+             spellcheck="false" value="{{ species_value or '' }}"
+             {% if species_error %}aria-invalid="true" aria-describedby="species-error" autofocus{% endif %}>
+      <datalist id="species-names">
+        {% for name in species_names %}<option value="{{ name }}">{% endfor %}
+      </datalist>
+      <button type="submit" class="secondary-btn">Añadir</button>
+      {% if manual %}<button type="submit" name="reset" value="true" class="secondary-btn">Volver a lo automático</button>{% endif %}
+      {% if species_error %}<p id="species-error" class="error">{{ species_error }}</p>{% endif %}
+    </form>
+    {% if species %}<h3 class="small muted models-said">Lo que respondieron los modelos{% if manual %} (ya no cuenta){% endif %}</h3>{% endif %}
+    {% endif %}
     <table class="labels">
       <thead><tr><th scope="col">Especie</th><th scope="col">Fotogramas</th><th scope="col">Por visión</th>
         <th scope="col">Conf. YOLO máx.</th><th scope="col">Visto desde</th></tr></thead>

@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS videos (
     seconds     REAL,                       -- processing time
     review      TEXT,                       -- user's verdict: NULL, 'white' or 'discarded'
     reviewed_at TEXT,
-    deleted_at  TEXT                        -- moved to the Trash by the user
+    deleted_at  TEXT,                       -- moved to the Trash by the user
+    manual_species TEXT                     -- the user's animal species (JSON list); NULL: the models'
 );
 CREATE INDEX IF NOT EXISTS videos_job ON videos(job_id);
 CREATE TABLE IF NOT EXISTS preferences (
@@ -124,6 +125,8 @@ class Database:
             columns = {row["name"] for row in db.execute("PRAGMA table_info(videos)")}
             if "deleted_at" not in columns:  # databases from before trashing existed
                 db.execute("ALTER TABLE videos ADD COLUMN deleted_at TEXT")
+            if "manual_species" not in columns:  # before species could be set by hand
+                db.execute("ALTER TABLE videos ADD COLUMN manual_species TEXT")
             if "recheck" not in {row["name"] for row in db.execute("PRAGMA table_info(jobs)")}:
                 db.execute("ALTER TABLE jobs ADD COLUMN recheck INTEGER NOT NULL DEFAULT 0")
             db.execute(MIGRATE_REVIEWS)
@@ -251,12 +254,14 @@ class Database:
         return [Video.from_row(r) for r in rows]
 
     def seen_species(self) -> list[str]:
-        """Every label any stored result mentions, sorted."""
+        """Every label any stored result mentions, and every species set by hand, sorted."""
         with self._connect() as db:
             rows = db.execute(
                 "SELECT s.key FROM videos v, json_each(v.result, '$.labels') s WHERE v.result IS NOT NULL "
                 "UNION SELECT s.key FROM videos v, json_each(v.result, '$.candidates') s "
-                "WHERE v.result IS NOT NULL ORDER BY 1"
+                "WHERE v.result IS NOT NULL "
+                "UNION SELECT s.value FROM videos v, json_each(v.manual_species) s "
+                "WHERE v.manual_species IS NOT NULL ORDER BY 1"
             ).fetchall()
         return [row[0] for row in rows]
 
@@ -274,6 +279,14 @@ class Database:
             db.execute(
                 "UPDATE videos SET review = ?, reviewed_at = ? WHERE id = ?",
                 (review, now() if review else None, video_id),
+            )
+
+    def set_manual_species(self, video_id: int, species: list[str] | None) -> None:
+        """The user's animal species for a video; None goes back to the models' ones."""
+        with self._connect() as db:
+            db.execute(
+                "UPDATE videos SET manual_species = ? WHERE id = ?",
+                (None if species is None else json.dumps(species), video_id),
             )
 
     def reviewed(self) -> list[tuple[Video, str, dict[str, Any]]]:

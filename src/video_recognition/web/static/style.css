@@ -100,6 +100,7 @@ form.recheck { display: flex; align-items: baseline; gap: .75rem; margin-top: .5
 .chip-remove:hover { color: var(--bad); }
 .add-species { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .add-species .error { flex-basis: 100%; margin: 0; font-size: .9rem; }
+.models-said { margin: 1.1rem 0 .2rem; font-weight: 600; }
 code { font: .85rem ui-monospace, monospace; white-space: nowrap; padding: .05rem .3rem; border-radius: 4px; background: var(--bg); }
 
 .visually-hidden {

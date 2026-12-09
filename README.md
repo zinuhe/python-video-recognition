@@ -74,6 +74,11 @@ answer reused, which saves about a third of its calls on typical camera clips.
   (marmot and groundhog). A list on the home page joins them, and the
   statistics count each video once under the main name; each video's
   species table joins them too and leaves out impossible animals.
+- **Species by hand**: on a video's page, remove the animals the models got
+  wrong or add the right one (a night raccoon called cat, fox and dog). The
+  statistics then count the video only under your species; people stay as
+  detected, and the models' answers stay visible. "Volver a lo automático"
+  undoes it. An animal added to a discarded video makes it white.
 - **Manual review**: give your own verdict on any video (it overrides the
   automatic one) and export the reviews as CSV, to measure accuracy and tune
   the thresholds.
