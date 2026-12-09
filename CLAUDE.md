@@ -217,6 +217,12 @@ plain form POST answered with a 303 redirect, so pages work without JS;
 - Hover preview: `preview.js` (job page) plays the clip muted over the
   thumbnail from `data-start` after 300 ms, one at a time, looping that part,
   and unloads it on mouseleave.
+  Hovering a tile's detection bar scrubs instead (same file): the thumbnail
+  shows the frame under the mouse (one paused `<video>`, one seek at a time,
+  the next on `seeked`), a `.scrub-line` marks the spot, the `.at` badge shows
+  the time and is restored on mouseleave; a click on the bar outside a dot or
+  line opens `/videos/{id}?t=` there (`.dots` carries `data-duration` and
+  `data-href`). Not on the video page, which has the real player.
 - Impossible species: the editable list lives in the `preferences` table
   (key `impossible`, JSON; default `IMPOSSIBLE_SPECIES` until edited), shown
   as chips on the home page (`POST /impossible`, `/impossible/remove`; API

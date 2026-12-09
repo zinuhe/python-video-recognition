@@ -591,6 +591,8 @@ def test_tiles_show_where_things_were_seen_and_open_the_video_there(client, fold
 
     # the video page has the same bar under the player, and it seeks the player
     assert f'data-preview="/videos/{dog.id}/file" data-start="{dog.start_s}"' in page  # hover preview
+    # scrubbing along the bar
+    assert f'class="dots" aria-hidden="true" data-duration="8" data-href="/videos/{dog.id}"' in page
     detail = client.get(f"/videos/{dog.id}").text
     assert 'data-seek="0' in detail and "data-playhead" in detail and 'class="legend' in detail
 

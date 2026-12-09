@@ -41,14 +41,15 @@
    the same state join into one line (`lane_segments`); a lone frame is a dot.
    `detection_legend` names the colors. A dot or line opens the video where it
    starts; with `seek` (the video page) it carries data-seek, and video.js
-   moves the player there instead. Results stored before timelines existed
-   show no bar. #}
+   moves the player there instead. In a tile, preview.js shows the frame under
+   the mouse in the thumbnail (data-duration, data-href). Results stored
+   before timelines existed show no bar. #}
 {% macro detection_bar(video, every_s, seek=false) -%}
 {% set result = video.result %}
 {% if result and result.timeline is defined %}
 {% set duration = result.duration_s or 1 %}
 {% set lanes = result.timeline | lane_segments(every_s or 1) %}
-<div class="dots" aria-hidden="true">
+<div class="dots" aria-hidden="true" data-duration="{{ duration }}" data-href="/videos/{{ video.id }}">
   <svg width="100%" height="24">
     {% for segments, lane, what, y in [(lanes[0], "person", "persona", 7), (lanes[1], "animal", "animal", 18)] %}
     <line class="track {{ lane }}" x1="0" x2="100%" y1="{{ y }}" y2="{{ y }}"/>

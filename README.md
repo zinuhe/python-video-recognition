@@ -59,6 +59,8 @@ answer reused, which saves about a third of its calls on typical camera clips.
   opens the player at that second.
 - **Hover preview**: resting the mouse on a thumbnail plays the clip, muted,
   from the moment of detection.
+  Moving the mouse along a video's detection bar shows the frame at that
+  point in the thumbnail, and a click opens the video there.
 - **Statistics** page: which species appear, on which camera, at what time of
   day (a heatmap) and how many per month, from Blink's file and folder names.
   A heatmap cell shows a card with the days of its videos on hover, and opens its video,

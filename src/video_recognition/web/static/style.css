@@ -209,6 +209,11 @@ table.jobs .sort-header:hover, table.jobs th[aria-sort] { color: var(--text); }
 /* detection_bar: one dot per frame with a detection, people above, animals below,
    each lane in its color; a doubtful frame is a ring */
 .dots { padding: .35rem .7rem 0; }
+.tile .dots { position: relative; cursor: pointer; }
+.dots .scrub-line {
+  position: absolute; height: 24px; width: 2px; margin-left: -1px; border-radius: 1px;
+  background: var(--text); pointer-events: none;
+}
 .dots svg { display: block; overflow: visible; }
 .dots .person { --lane: var(--person); }
 .dots .animal { --lane: var(--animal); }
