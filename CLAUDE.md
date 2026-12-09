@@ -242,7 +242,14 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   dropped ~60 such species-video pairs, e.g. cat 50 -> 37, duck 4 -> 1). Shows
   totals, a species x hour heatmap (top 10, scaled per row, server-rendered
   table with `color-mix`), a species table per camera and per-month bars;
-  `?camera=` filters.
+  `?camera=` filters. `SpeciesRow.ids_by_hour` keeps the video ids per hour
+  (`by_hour` is their counts): a cell with one video links to it, with
+  several to `/stats/videos?species=&hour=&camera=` (`stats_videos.html`,
+  tiles newest first via `stats.cell_videos`, recomputed with the same
+  filters, so a review that moves a video out of white drops it from there).
+- `macros.video_tile` is the grid tile (thumbnail with hover preview,
+  detection bar, name, review buttons; `trashing` adds the checkbox, size and
+  trash button), shared by the job page and the stats cell page.
 - Templates: `macros.html` holds `review_buttons` and `status_badge`; keep
   accessibility attributes (`aria-pressed`, `aria-current`, labels) intact.
 - Runtime data (`app.db`, `thumbs/`) lives in `VIDEO_RECOGNITION_DATA_DIR`

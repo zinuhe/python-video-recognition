@@ -6,11 +6,12 @@ progress, keyboard shortcuts and seeking.
 """
 
 import mimetypes
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, HTTPException, Request, status
+from fastapi import APIRouter, Form, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 
@@ -32,6 +33,7 @@ from .services import (
     reviews_csv,
     trash_videos,
 )
+from .stats import Stats, cell_videos, parse_clip
 from .stats import compute as compute_stats
 from .worker import recheck_candidates
 
@@ -277,15 +279,37 @@ def trash_selected(
     return trash_redirect(job.id, trash_videos([v for v in db.videos(job.id) if v.id in wanted], db, trash))
 
 
+def current_stats(db: Database, camera: str | None) -> Stats:
+    return compute_stats(db.latest_videos(), camera or None, db.impossible_species(), db.species_aliases())
+
+
 @router.get("/stats", response_class=HTMLResponse)
 def stats_page(request: Request, db: DbDep, camera: str | None = None) -> HTMLResponse:
+    return templates.TemplateResponse(request, "stats.html", {"stats": current_stats(db, camera)})
+
+
+@router.get("/stats/videos", response_class=HTMLResponse)
+def stats_videos(
+    request: Request,
+    db: DbDep,
+    species: str,
+    hour: Annotated[int, Query(ge=0, le=23)],
+    camera: str | None = None,
+) -> HTMLResponse:
+    """The videos behind one heatmap cell: a species at an hour of the day."""
+    videos = [v for i in cell_videos(current_stats(db, camera), species, hour) if (v := db.video(i))]
+    clips = {v.id: parse_clip(v.path) for v in videos}
+    videos.sort(key=lambda v: (clips[v.id].day or date.min, v.name), reverse=True)
     return templates.TemplateResponse(
         request,
-        "stats.html",
+        "stats_videos.html",
         {
-            "stats": compute_stats(
-                db.latest_videos(), camera or None, db.impossible_species(), db.species_aliases()
-            )
+            "species": species,
+            "hour": hour,
+            "camera": camera or None,
+            "videos": videos,
+            "clips": clips,
+            "every_s": {job.id: job.settings.get("every_s", 1.0) for job in db.jobs()},
         },
     )
 

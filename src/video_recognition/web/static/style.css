@@ -304,6 +304,8 @@ ul.checks li { break-inside: avoid; padding: .1rem 0; }
 .heatmap .person { --lane: var(--person); }
 .heatmap .animal { --lane: var(--animal); }
 .heatmap td { height: 1.7rem; text-align: center; border-radius: 4px; background: var(--bg); color: var(--text); }
+.heatmap td a { display: block; line-height: 1.7rem; color: inherit; border-radius: 4px; }
+.heatmap td a:hover { text-decoration: none; outline: 2px solid var(--lane); outline-offset: -2px; }
 .heatmap td[style] { background: color-mix(in srgb, var(--lane) calc(15% + var(--v) * 85%), var(--bg)); }
 .months { list-style: none; padding: 0; margin: 0; display: grid; gap: .3rem; }
 .months li { display: grid; grid-template-columns: 5.5rem 1fr 6rem; align-items: center; gap: .6rem; font-size: .85rem; }

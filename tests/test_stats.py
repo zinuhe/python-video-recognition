@@ -82,3 +82,33 @@ def test_a_species_seen_once_beside_a_main_one_is_left_out():
     assert species_of(counted(4, cat=1, rat=1)) == ["cat", "rat"]  # no main one
     assert species_of(counted(5, person=20, cat=1)) == ["person", "cat"]  # another category
     assert species_of(counted(6, marmot=1, groundhog=1), aliases={"marmot": "groundhog"}) == ["groundhog"]
+
+
+def test_a_heatmap_cell_opens_its_videos(tmp_path: Path):
+    with make_client(tmp_path) as client:
+        db = client.app.state.db
+        job = db.create_job(tmp_path, {"every_s": 1.0})
+        ids = {}
+        for name, labels in [
+            ("22-10-00_Pool_001.mp4", ["raccoon"]),
+            ("22-40-00_Patio_002.mp4", ["raccoon"]),
+            ("23-00-00_Pool_003.mp4", ["raccoon"]),
+        ]:
+            ids[name] = db.add_video(
+                job.id, Path(ARCHIVE) / name, white=1, result=json.dumps({"labels": {k: {} for k in labels}})
+            )
+        page = client.get("/stats").text
+        assert 'href="/stats/videos?species=raccoon&amp;hour=22&amp;camera="' in page  # two: the list
+        assert f'href="/videos/{ids["23-00-00_Pool_003.mp4"]}"' in page  # one: the video itself
+
+        cell = client.get("/stats/videos", params={"species": "raccoon", "hour": 22}).text
+        assert "<h1>raccoon · 22:00" in cell
+        assert "22-10-00_Pool_001.mp4" in cell and "22-40-00_Patio_002.mp4" in cell
+        assert "23-00-00_Pool_003.mp4" not in cell
+        assert "2024-06-25 · Pool" in cell
+        assert 'name="next" value="/stats/videos?species=raccoon&amp;hour=22"' in cell
+
+        patio = client.get("/stats/videos", params={"species": "raccoon", "hour": 22, "camera": "Patio"}).text
+        assert "22-40-00_Patio_002.mp4" in patio and "22-10-00_Pool_001.mp4" not in patio
+        assert client.get("/stats/videos", params={"species": "raccoon", "hour": 24}).status_code == 422
+        assert "Ya no hay videos" in client.get("/stats/videos", params={"species": "owl", "hour": 1}).text

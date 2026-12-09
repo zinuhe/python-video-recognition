@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "macros.html" import detection_legend, video_tile %}
+{% set name = "persona" if species == "person" else species %}
+{% block title %}{{ name }} · {{ hour }}:00{% endblock %}
+{% block scripts %}
+<script type="module" src="{{ static_url('js/preview.js') }}"></script>
+{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="small"><a href="/stats{% if camera %}?camera={{ camera | urlencode }}{% endif %}">← Estadísticas</a></p>
+  <h1>{{ name }} · {{ hour }}:00–{{ hour }}:59{% if camera %} · {{ camera }}{% endif %}</h1>
+  <p class="muted small">{{ videos | length }} video{{ "s" if videos | length != 1 }} con {{ name }} a esa hora,
+    del más reciente al más antiguo.</p>
+</section>
+{% if videos %}
+  {{ detection_legend("La barra bajo cada video es su duración: arriba personas, abajo animales. "
+    ~ "Un punto o una línea abre el video donde empieza.") }}
+  <ul class="grid">
+    {% for video in videos %}
+    {% set clip = clips[video.id] %}
+    {{ video_tile(video, every_s.get(video.job_id, 1.0), request.url.path ~ "?" ~ request.url.query,
+                  caption=(clip.day.isoformat() if clip.day else "") ~ " · " ~ clip.camera) }}
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="muted">Ya no hay videos en esta casilla.</p>
+{% endif %}
+{% endblock %}

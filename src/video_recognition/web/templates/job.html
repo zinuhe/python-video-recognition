@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import detection_bar, detection_legend, review_buttons, review_note, status_badge, trash_button %}
+{% from "macros.html" import detection_legend, status_badge, video_tile %}
 {% block title %}Análisis #{{ job.id }}{% endblock %}
 {% block scripts %}
 <script type="module" src="{{ static_url('js/job.js') }}"></script>
@@ -80,29 +80,7 @@
     ~ "Fotogramas seguidos forman una línea; un punto o una línea abre el video donde empieza.") }}
   <ul class="grid">
     {% for video in groups[tab] %}
-    <li class="tile" {% if video.review %}data-review="{{ video.review }}"{% endif %}>
-      {% if trashing %}
-      <label class="pick" title="Marcar para borrar">
-        <input type="checkbox" name="video_ids" value="{{ video.id }}" form="bulk-trash"
-               data-size="{{ sizes[video.id] }}" aria-label="Marcar {{ video.name }} para borrar">
-      </label>
-      {% endif %}
-      <a href="/videos/{{ video.id }}" class="thumb" aria-label="Abrir {{ video.name }}"
-         data-preview="/videos/{{ video.id }}/file" data-start="{{ video.start_s }}">
-        <img src="/thumbs/{{ video.id }}.jpg" alt="" loading="lazy" width="480" height="270">
-        <span class="at">{{ video.start_s | clock }}</span>
-      </a>
-      {{ detection_bar(video, job.settings.every_s) }}
-      <div class="meta">
-        <a href="/videos/{{ video.id }}" class="name">{{ video.name }}</a>
-        <p class="summary">{{ video.summary }}{% if trashing %} · {{ sizes[video.id] | filesizeformat }}{% endif %}</p>
-        {{ review_note(video) }}
-      </div>
-      <div class="actions">
-        {{ review_buttons(video, next_url) }}
-        {% if trashing %}{{ trash_button(video) }}{% endif %}
-      </div>
-    </li>
+    {{ video_tile(video, job.settings.every_s, next_url, trashing, sizes.get(video.id, 0)) }}
     {% endfor %}
   </ul>
 {% endif %}

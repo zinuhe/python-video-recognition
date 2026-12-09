@@ -39,10 +39,14 @@
       {% set top = row.by_hour | max %}
       <tr class="{{ 'person' if row.name == 'person' else 'animal' }}">
         <th scope="row">{{ species_name(row.name) }}</th>
-        {% for count in row.by_hour %}
-        <td {% if count %}style="--v: {{ (count / top) | round(2) }}"
-            title="{{ species_name(row.name) }} · {{ loop.index0 }}:00–{{ loop.index0 }}:59 · {{ count }} video{{ 's' if count != 1 }}"{% endif %}>
-          {%- if count %}{{ count }}{% endif %}</td>
+        {% for ids in row.ids_by_hour %}
+        {% set count = ids | length %}
+        <td {% if count %}style="--v: {{ (count / top) | round(2) }}"{% endif %}>
+          {%- if count -%}
+          {# One video opens it; several open the list of that cell. #}
+          <a href="{% if count == 1 %}/videos/{{ ids[0] }}{% else %}/stats/videos?{{ {'species': row.name, 'hour': loop.index0, 'camera': stats.camera or ''} | urlencode }}{% endif %}"
+             title="{{ species_name(row.name) }} · {{ loop.index0 }}:00–{{ loop.index0 }}:59 · {{ count }} video{{ 's' if count != 1 }}">{{ count }}</a>
+          {%- endif %}</td>
         {% endfor %}
       </tr>
     {% endfor %}

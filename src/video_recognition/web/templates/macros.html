@@ -83,3 +83,34 @@
   <span class="muted">{{ note }}</span>
 </p>
 {%- endmacro %}
+
+
+{# One video in a grid: thumbnail (hover preview), detection bar, name and
+   review buttons. With `trashing`, a checkbox for the bulk-trash form, its
+   size and a trash button; `caption` is an extra line (e.g. the day). #}
+{% macro video_tile(video, every_s, next_url, trashing=false, size=0, caption=none) -%}
+<li class="tile" {% if video.review %}data-review="{{ video.review }}"{% endif %}>
+  {% if trashing %}
+  <label class="pick" title="Marcar para borrar">
+    <input type="checkbox" name="video_ids" value="{{ video.id }}" form="bulk-trash"
+           data-size="{{ size }}" aria-label="Marcar {{ video.name }} para borrar">
+  </label>
+  {% endif %}
+  <a href="/videos/{{ video.id }}" class="thumb" aria-label="Abrir {{ video.name }}"
+     data-preview="/videos/{{ video.id }}/file" data-start="{{ video.start_s }}">
+    <img src="/thumbs/{{ video.id }}.jpg" alt="" loading="lazy" width="480" height="270">
+    <span class="at">{{ video.start_s | clock }}</span>
+  </a>
+  {{ detection_bar(video, every_s) }}
+  <div class="meta">
+    <a href="/videos/{{ video.id }}" class="name">{{ video.name }}</a>
+    {% if caption %}<p class="muted small">{{ caption }}</p>{% endif %}
+    <p class="summary">{{ video.summary }}{% if trashing %} · {{ size | filesizeformat }}{% endif %}</p>
+    {{ review_note(video) }}
+  </div>
+  <div class="actions">
+    {{ review_buttons(video, next_url) }}
+    {% if trashing %}{{ trash_button(video) }}{% endif %}
+  </div>
+</li>
+{%- endmacro %}

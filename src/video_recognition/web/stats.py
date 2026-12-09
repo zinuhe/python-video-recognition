@@ -77,10 +77,14 @@ class SpeciesRow:
     name: str
     videos: int = 0
     by_camera: Counter = field(default_factory=Counter)
-    by_hour: list[int] = field(default_factory=lambda: [0] * 24)
+    ids_by_hour: list[list[int]] = field(default_factory=lambda: [[] for _ in range(24)])  # video ids
     first: date | None = None
     last: date | None = None
     last_video_id: int | None = None  # the most recent clip, to open it
+
+    @property
+    def by_hour(self) -> list[int]:
+        return [len(ids) for ids in self.ids_by_hour]
 
     @property
     def peak_hour(self) -> int | None:
@@ -138,7 +142,7 @@ def compute(
             row.videos += 1
             row.by_camera[clip.camera] += 1
             if clip.hour is not None:
-                row.by_hour[clip.hour] += 1
+                row.ids_by_hour[clip.hour].append(video.id)
             if clip.day:
                 row.first = min(row.first or clip.day, clip.day)
                 if row.last is None or clip.day >= row.last:
@@ -152,3 +156,9 @@ def compute(
         species=sorted(rows.values(), key=lambda r: (-r.videos, r.name)),
         months=[(m, w, a) for m, (w, a) in sorted(months.items())],
     )
+
+
+def cell_videos(stats: Stats, species: str, hour: int) -> list[int]:
+    """Ids of the videos behind one heatmap cell (any species, not only the top rows)."""
+    row = next((r for r in stats.species if r.name == species), None)
+    return row.ids_by_hour[hour] if row and 0 <= hour < 24 else []
