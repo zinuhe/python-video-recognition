@@ -188,3 +188,20 @@ def test_species_table_counts_open_their_videos(tmp_path: Path):
         pool = client.get("/stats/videos", params={"species": "raccoon", "camera": "Pool"}).text
         assert "<h1>raccoon · Pool</h1>" in pool and "03-00-00_Patio_003.mp4" not in pool
         assert "2 videos con raccoon en Pool," in pool
+
+
+def test_a_trashed_video_still_counts_and_says_so(tmp_path: Path):
+    with make_client(tmp_path) as client:
+        db = client.app.state.db
+        job = db.create_job(tmp_path, {})
+        vid = db.add_video(
+            job.id,
+            Path(ARCHIVE) / "04-10-00_Pool_001.mp4",
+            white=1,
+            result=json.dumps({"labels": {"fox": {}}}),
+        )
+        db.mark_deleted(vid)
+        listing = client.get("/stats/videos", params={"species": "fox"}).text
+        assert "En la papelera" in listing
+        assert f'data-preview="/videos/{vid}/file"' not in listing  # the file is gone
+        assert 'action="/videos/' not in listing  # no review buttons

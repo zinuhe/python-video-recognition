@@ -194,11 +194,18 @@ def move_to_trash(path: Path) -> None:
     send2trash(path)
 
 
-def trash_videos(videos: Iterable[Video], db: Database, trash: TrashFunction = move_to_trash) -> TrashResult:
-    """Move discarded videos to the Trash; anything else is refused."""
+def trash_videos(
+    videos: Iterable[Video], db: Database, trash: TrashFunction = move_to_trash, *, any_verdict: bool = False
+) -> TrashResult:
+    """Move discarded videos to the Trash; anything else is refused. With
+    `any_verdict` (the video page's own button, which asks first for a white
+    video) any video not yet trashed may go."""
     result = TrashResult()
     for video in videos:
-        if not video.can_trash:
+        if video.deleted_at:
+            result.skipped[video.id] = "ya está en la papelera"
+            continue
+        if not (video.can_trash or any_verdict):
             result.skipped[video.id] = "solo se pueden borrar videos descartados"
             continue
         path = Path(video.path)

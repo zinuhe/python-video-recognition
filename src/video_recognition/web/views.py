@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from ..pipeline import Settings
 from .db import Database
 from .deps import DbDep, JobDep, TrashDep, VideoDep, WorkerDep, templates
-from .models import JobCreate, Review
+from .models import JobCreate, Review, Video
 from .services import (
     NOT_ANIMALS,
     TrashResult,
@@ -207,13 +207,23 @@ def recheck(job: JobDep, db: DbDep, worker: WorkerDep) -> RedirectResponse:
     return redirect(f"/jobs/{job.id}?tab=discarded")
 
 
-@router.get("/videos/{video_id}", response_class=HTMLResponse)
-def video_page(request: Request, video: VideoDep, db: DbDep, t: float | None = None) -> HTMLResponse:
-    """`t` starts the player there (a dot of the detection bar), instead of
-    where the interesting part starts."""
-    # Step through the videos still on disk, plus this one if it was trashed.
+def neighbours(db: Database, video: Video) -> tuple[int | None, int | None]:
+    """The previous and next videos of its job still on disk (this one counts
+    even if it was trashed)."""
     ids = [v.id for v in db.videos(video.job_id) if not v.deleted_at or v.id == video.id]
     i = ids.index(video.id)
+    return (ids[i - 1] if i > 0 else None, ids[i + 1] if i + 1 < len(ids) else None)
+
+
+@router.get("/videos/{video_id}", response_class=HTMLResponse)
+def video_page(
+    request: Request, video: VideoDep, db: DbDep, t: float | None = None, moved: int | None = None
+) -> HTMLResponse:
+    """`t` starts the player there (a dot of the detection bar), instead of
+    where the interesting part starts. `moved` is the video just trashed from
+    its own page, which led here."""
+    prev_id, next_id = neighbours(db, video)
+    trashed = db.video(moved) if moved is not None else None
     return templates.TemplateResponse(
         request,
         "video.html",
@@ -221,8 +231,9 @@ def video_page(request: Request, video: VideoDep, db: DbDep, t: float | None = N
             "video": video,
             "start_s": t if t is not None and t >= 0 else video.start_s,
             "job": db.job(video.job_id),
-            "prev_id": ids[i - 1] if i > 0 else None,
-            "next_id": ids[i + 1] if i + 1 < len(ids) else None,
+            "prev_id": prev_id,
+            "next_id": next_id,
+            "moved": trashed if trashed and trashed.deleted_at else None,
             "species": species_lines(video.result or {}, db.impossible_species(), db.species_aliases()),
         },
     )
@@ -265,8 +276,22 @@ def trash_redirect(job_id: int, result: TrashResult) -> RedirectResponse:
 
 
 @router.post("/videos/{video_id}/trash")
-def trash_one(video: VideoDep, db: DbDep, trash: TrashDep) -> RedirectResponse:
-    return trash_redirect(video.job_id, trash_videos([video], db, trash))
+def trash_one(
+    video: VideoDep, db: DbDep, trash: TrashDep, video_page: Annotated[bool, Form()] = False
+) -> RedirectResponse:
+    """The grid's trash icon: a discarded video, then back to that tab. With
+    `video_page` (the video page's button) any verdict, then on to the next
+    video, or the previous one, or the job when it was the last."""
+    if not video_page:
+        return trash_redirect(video.job_id, trash_videos([video], db, trash))
+    prev_id, next_id = neighbours(db, video)
+    tab = video.tab
+    result = trash_videos([video], db, trash, any_verdict=True)
+    if video.id in result.skipped:
+        raise HTTPException(status.HTTP_409_CONFLICT, result.skipped[video.id])
+    if after := next_id or prev_id:
+        return redirect(f"/videos/{after}?moved={video.id}")
+    return redirect(f"/jobs/{video.job_id}?" + urlencode({"tab": tab, "trashed": 1, "not_trashed": 0}))
 
 
 @router.post("/jobs/{job_id}/trash")

@@ -14,6 +14,11 @@
   </span>
 </nav>
 
+{% if moved %}
+<p class="flash" role="status"><a href="/videos/{{ moved.id }}">{{ moved.name }}</a> movido a la papelera.
+  Se puede recuperar desde la Papelera del Finder.</p>
+{% endif %}
+
 <section class="card video-head">
   <div>
     <h1>{{ video.name }}</h1>
@@ -28,7 +33,7 @@
   </div>
   <div class="actions">
     {% if not video.deleted_at %}{{ review_buttons(video, "/videos/%d" | format(video.id)) }}{% endif %}
-    {% if video.can_trash %}{{ trash_button(video, label=true) }}{% endif %}
+    {% if not video.deleted_at %}{{ trash_button(video, label=true, video_page=true) }}{% endif %}
   </div>
 </section>
 

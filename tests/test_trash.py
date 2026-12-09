@@ -144,6 +144,33 @@ def test_api_trash(client, trash, folder):
     assert trash.moved == [folder / "b_empty.mp4", folder / "c_empty.mp4"]
 
 
+def test_the_video_page_button_trashes_any_verdict(client, trash, folder):
+    dog, b, c = (video_id(client, n) for n in ("a_dog.mp4", "b_empty.mp4", "c_empty.mp4"))
+    page = client.get(f"/videos/{dog}").text
+    assert 'name="video_page" value="true"' in page
+    assert "Este video es white (" in page  # asks first (trash.js)
+    assert "data-confirm" not in client.get(f"/videos/{b}").text  # a discarded one does not ask
+
+    r = client.post(f"/videos/{dog}/trash", data={"video_page": "true"}, follow_redirects=False)
+    assert r.headers["location"] == f"/videos/{b}?moved={dog}"  # on to the next video
+    assert trash.moved == [folder / "a_dog.mp4"]
+    nxt = client.get(r.headers["location"]).text
+    assert "a_dog.mp4</a> movido a la papelera" in nxt
+    assert client.get(f"/videos/{b}?moved={c}").text.count("movido a la papelera") == 0  # not trashed
+
+    trashed = client.get(f"/videos/{dog}").text
+    assert "Movido a la papelera el" in trashed and 'name="video_page"' not in trashed
+    assert client.post(f"/videos/{dog}/trash", data={"video_page": "true"}).status_code == 409
+
+
+def test_the_last_video_of_a_job_goes_back_to_its_tab(client, trash):
+    ids = [video_id(client, n) for n in ("a_dog.mp4", "b_empty.mp4", "c_empty.mp4")]
+    for vid in ids[1:]:
+        client.post(f"/videos/{vid}/trash")
+    r = client.post(f"/videos/{ids[0]}/trash", data={"video_page": "true"}, follow_redirects=False)
+    assert r.headers["location"] == "/jobs/1?tab=white&trashed=1&not_trashed=0"
+
+
 def test_older_databases_get_the_new_column(tmp_path):
     path = tmp_path / "app.db"
     Database(path)

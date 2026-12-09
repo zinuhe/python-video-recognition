@@ -28,8 +28,15 @@
 
 
 {# Move one discarded video to the Trash. #}
-{% macro trash_button(video, label=false) -%}
-<form method="post" action="/videos/{{ video.id }}/trash" class="trash">
+{# `video_page`: the video page's button, for any verdict; it asks first when
+   the video is not discarded (trash.js reads data-confirm). #}
+{% macro trash_button(video, label=false, video_page=false) -%}
+<form method="post" action="/videos/{{ video.id }}/trash" class="trash"
+  {%- if video_page and not video.can_trash %} data-confirm="
+  {%- if video.tab == 'white' %}Este video es white ({{ video.summary }}).{% else %}Este video no está en Descartados.{% endif %}
+  {{- ' ' }}¿Moverlo a la papelera?
+Se puede recuperar desde la Papelera del Finder."{% endif %}>
+  {% if video_page %}<input type="hidden" name="video_page" value="true">{% endif %}
   <button class="icon danger" title="Mover a la papelera" aria-label="Mover {{ video.name }} a la papelera">🗑{% if label %} Mover a la papelera{% endif %}</button>
 </form>
 {%- endmacro %}
@@ -98,7 +105,7 @@
   </label>
   {% endif %}
   <a href="/videos/{{ video.id }}" class="thumb" aria-label="Abrir {{ video.name }}"
-     data-preview="/videos/{{ video.id }}/file" data-start="{{ video.start_s }}">
+     {%- if not video.deleted_at %} data-preview="/videos/{{ video.id }}/file"{% endif %} data-start="{{ video.start_s }}">
     <img src="/thumbs/{{ video.id }}.jpg" alt="" loading="lazy" width="480" height="270">
     <span class="at">{{ video.start_s | clock }}</span>
   </a>
@@ -110,7 +117,8 @@
     {{ review_note(video) }}
   </div>
   <div class="actions">
-    {{ review_buttons(video, next_url) }}
+    {% if video.deleted_at %}<p class="muted small">En la papelera</p>
+    {% else %}{{ review_buttons(video, next_url) }}{% endif %}
     {% if trashing %}{{ trash_button(video) }}{% endif %}
   </div>
 </li>

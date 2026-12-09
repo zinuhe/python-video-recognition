@@ -78,7 +78,9 @@ answer reused, which saves about a third of its calls on typical camera clips.
   automatic one) and export the reviews as CSV, to measure accuracy and tune
   the thresholds.
 - **Clean up**: move discarded videos to the system Trash, one by one or a
-  selection at once. Kept videos are never touched.
+  selection at once. A kept (white) video goes only from its own page's
+  "Mover a la papelera" button, after a confirmation; then the next video
+  opens.
 - **Timing**: processing time per video and per scan, and an estimate of the
   time left while a scan runs.
 - **JSON API** with interactive documentation at `/docs`.

@@ -200,6 +200,14 @@ plain form POST answered with a 303 redirect, so pages work without JS;
   `services.trash_videos` uses send2trash so Finder can put them back; the
   row stays with `deleted_at` set and drops out of the lists. `create_app`
   takes a `trash` function so tests never touch the real Trash.
+  Exception (user's choice, 2026-12-08): the video page's own button
+  (`trash_button(..., video_page=true)`, form field `video_page`,
+  `trash_videos(any_verdict=True)`) moves any video not yet trashed, white
+  ones too; trash.js asks first (`data-confirm`) when it is not discarded.
+  It then opens the next video (else the previous, else the job's tab) with
+  `?moved=` for the flash (`views.neighbours`). The grid, bulk form and API
+  stay discarded-only. Trashed videos still count in the statistics; their
+  tiles there say "En la papelera" (no preview, no review buttons).
 - `db.py` — plain sqlite3, one connection per call (WAL), returns the
   dataclasses. `update_job`/`add_video` only accept whitelisted columns.
   Video files are served only by id (paths the worker stored), with range
