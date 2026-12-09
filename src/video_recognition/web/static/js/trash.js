@@ -31,6 +31,10 @@ if (bar) {
     bar.hidden = chosen.length === 0;
     clear.hidden = false;
     submit.disabled = chosen.length === 0;
+    // The count in the button too (without JS it says "seleccionados").
+    if (chosen.length) {
+      submit.textContent = `🗑 Mover ${chosen.length} video${chosen.length === 1 ? "" : "s"} a la papelera`;
+    }
     const bytes = bytesOf(chosen); // 0 when the files are already gone from disk
     countLabel.textContent = chosen.length
       ? `${chosen.length} seleccionado${chosen.length === 1 ? "" : "s"}${bytes ? ` · ${formatSize(bytes)}` : ""}`
