@@ -1,8 +1,11 @@
 # CLAUDE.md
 
-Detects people and animals in local videos with YOLO (ultralytics). Context
-and design notes (cascade with a vision model, thresholds) live in the
-user's note "Procesamiento de videos" in the vault, outside this repo.
+Detects people and animals in local videos with YOLO (ultralytics). The
+project's working context (status, decisions, pending work, the user's
+rules) lives in the user's Obsidian note `video-recognition.md`; the first
+design notes (cascade with a vision model, thresholds) in "Procesamiento de
+videos". Both are in the vault, outside this repo. The README holds only
+what a README should.
 
 ## Commands
 

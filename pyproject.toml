@@ -1,7 +1,7 @@
 [project]
 name = "video-recognition"
 version = "0.1.0"
-description = "Detect people and animals in local videos with YOLO"
+description = "Find the security-camera clips that show a person or an animal, with YOLO and a local vision model"
 requires-python = ">=3.12"
 dependencies = [
     "ultralytics>=8.3",

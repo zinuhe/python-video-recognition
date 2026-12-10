@@ -1,230 +1,167 @@
-# video-recognition
+<div align="center">
 
-Find the videos that actually contain a person or an animal, and skip the rest.
+<img src="src/video_recognition/web/static/favicon.svg" alt="" width="96">
 
-Built for large folders of short clips, such as motion-triggered security camera
-recordings, where most clips are false alarms: shadows, wind or changing light. Everything runs
-locally: no video or frame ever leaves your machine.
+# Video Recognition
+
+**Find the few security-camera clips that really show a person or an animal, with YOLO and a
+vision-language model that run on your own machine.**
+
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)
+![YOLO11](https://img.shields.io/badge/detector-YOLO11-111F68)
+![Ollama](https://img.shields.io/badge/vision-Ollama%20%C2%B7%20Qwen3--VL-000000?logo=ollama&logoColor=white)
+![FastAPI](https://img.shields.io/badge/web-FastAPI-009688?logo=fastapi&logoColor=white)
+![SQLite](https://img.shields.io/badge/storage-SQLite-003B57?logo=sqlite&logoColor=white)
+![Ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+</div>
+
+Motion-triggered cameras record every shadow, gust of wind and change of light. Point this tool at
+a folder of clips and it sorts them into **white** (a person or an animal was clearly there) and
+**discarded**, then lets you review the results, see which animals visit and at what time, and
+clean up the rest. No video or frame ever leaves your computer.
+
+## Highlights
+
+- **A cascade, not one big model.** YOLO checks every sampled frame in milliseconds; only the
+  frames it is unsure about go to a local vision-language model (Qwen3-VL 8B through
+  [Ollama](https://ollama.com)), which confirms, rejects or names the animal.
+- **A rule built for false alarms.** A clip is kept only when a person or an animal is seen
+  clearly for 5 seconds in a row; one blurry frame never counts.
+- **Fast on a laptop.** About 6 seconds per clip on an Apple Silicon Mac with the vision model on.
+  Nearly identical doubtful frames reuse the last answer, which saves about a third of the calls.
+- **Finds small animals too.** An optional second pass crops the moving parts of a discarded clip
+  at full resolution, for a chipmunk that YOLO cannot see in a 1920-pixel frame.
+- **Made for reviewing.** A web UI with a detection timeline under every clip, hover previews,
+  keyboard shortcuts, your own verdict on any clip, species you can correct, statistics by camera
+  and hour, and bulk clean-up to the system Trash.
+- **Tested without models.** 157 tests run on synthetic videos and a fake vision model, so they
+  need neither YOLO weights nor Ollama.
 
 ## How it works
 
-A video is not classified as a whole. It is sampled and checked in stages, so
-that the expensive model only looks at the hard cases:
+Each clip is sampled at one frame per second. YOLO11 looks at every frame: a confident detection
+confirms it, an unsure one goes to Qwen3-VL through Ollama, which confirms or rejects it. A clip is
+**white** when a person or an animal is confirmed for 5 seconds in a row, and **discarded**
+otherwise. An optional second pass crops the moving regions of discarded clips at full
+resolution, to catch animals too small for YOLO.
 
-```
-video ─▶ frames (1 per second)
-          │
-          ▼
-        YOLO ── confident ──────────────────────▶ confirmed
-          │
-          └── unsure ─▶ local vision model ───────▶ confirmed / rejected
-                         (via Ollama)
-          │
-          ▼
-   per-video rule ─▶ white (keep) / discarded
-```
+The per-video rule lives in [`aggregate.py`](src/video_recognition/aggregate.py). What makes it
+reliable on real footage:
 
-1. **Sampling.** One frame every N seconds is read with OpenCV.
-2. **Fast detector.** [YOLO](https://docs.ultralytics.com/) checks every
-   sampled frame in milliseconds and keeps only people and animals.
-3. **Second opinion (optional).** Frames where YOLO is unsure go to a local
-   vision-language model served by [Ollama](https://ollama.com/) (Qwen3-VL by
-   default). It confirms or rejects what YOLO thought it saw, and can name
-   animals YOLO does not know.
-4. **Per-video rule.** A video is kept (**white**) only when a person or an
-   animal is seen *clearly* for several seconds in a row (5 by default), with
-   short gaps tolerated. Single blurry frames never count. Everything else is
-   **discarded**.
-5. **Impossible animals.** YOLO knows a few animals that cannot be in a
-   backyard and tends to see them anyway (a black cat at night becomes a
-   "bear"). Species on an editable list are never confirmed by YOLO alone:
-   those frames go to the vision model. When the vision model names one, the
-   frame still counts as an animal (a rabbit it called "pig"), but the name
-   is not kept as a species.
-
-This cascade keeps runs fast: most frames never reach the slow model, and the
-slow model is only used where it adds real value. When consecutive doubtful
-frames are nearly identical (a static scene), the model is asked once and its
-answer reused, which saves about a third of its calls on typical camera clips.
-
-## Features
-
-- **Web UI** to launch a scan of a folder, follow its progress, and browse the
-  results with thumbnails and a player that opens at the moment of detection.
-- **Detection bar** under every video: its whole length in two lanes,
-  people above in violet and animals below in green, with a dot on each
-  sampled frame where something was seen (filled when confirmed, a ring when
-  only doubtful); frames in a row join into a line. The same bar sits under
-  the player on each video's page, where a click jumps to that moment. A dot
-  opens the player at that second.
-- **Hover preview**: resting the mouse on a thumbnail plays the clip, muted,
-  from the moment of detection.
-  Moving the mouse along a video's detection bar shows the frame at that
-  point in the thumbnail, and a click opens the video there.
-- **Statistics** page: which species appear, on which camera, at what time of
-  day (a heatmap) and how many per month, from Blink's file and folder names.
-  A heatmap cell shows a card with the days of its videos on hover, and opens its video,
-  or the list of its videos when there are several.
-  A species seen in a single frame beside a main one in the same video (often
-  the same animal, misnamed for a moment) is not counted.
-- **Impossible animals** list on the home page (bear, cow, elephant, giraffe,
-  horse, sheep and zebra by default): add or remove names; new scans use it,
-  and the statistics leave those names out.
-- **Names of one animal**: the models sometimes give one animal two names
-  (marmot and groundhog). A list on the home page joins them, and the
-  statistics count each video once under the main name; each video's
-  species table joins them too and leaves out impossible animals.
-- **Species by hand**: on a video's page, remove the animals the models got
-  wrong or add the right one (a night raccoon called cat, fox and dog). The
-  statistics then count the video only under your species; people stay as
-  detected, and the models' answers stay visible. "Volver a lo automático"
-  undoes it. An animal added to a discarded video makes it white.
-- **Manual review**: give your own verdict on any video (it overrides the
-  automatic one) and export the reviews as CSV, to measure accuracy and tune
-  the thresholds.
-- **Clean up**: move discarded videos to the system Trash, one by one or a
-  selection at once. A kept (white) video goes only from its own page's
-  "Mover a la papelera" button (then the next video opens) or from the trash
-  icon of the statistics lists, each after a confirmation. On those lists and
-  in the discarded tab, check several videos (Shift + click checks a range)
-  and move them all from the bar at the bottom of the window. Videos in the Trash no longer count in the statistics.
-- **Timing**: processing time per video and per scan, and an estimate of the
-  time left while a scan runs.
-- **JSON API** with interactive documentation at `/docs`.
-- **Command line** for batch runs and scripting, with a JSON report.
-- **Robust on real footage**: handles corrupt packets in camera files, times
-  out a stuck model, and saves progress after every video.
-
-## Requirements
-
-- Python 3.12+ and [uv](https://docs.astral.sh/uv/)
-- [Ollama](https://ollama.com/), only for the second-opinion stage
-- A machine with a GPU or Apple Silicon is recommended. YOLO also runs on a
-  CPU, but the vision model is slow without acceleration.
+- **Runs per category, not per species.** YOLO and the vision model often name one animal
+  differently, so a dog called "dog" and then "cat" still makes one run.
+- **Impossible animals.** YOLO calls a black cat at night a "bear". Species on an editable list
+  (bear, cow, horse and others) are never confirmed by YOLO alone; when the vision model names
+  one, the frame still counts as an animal, without that name.
+- **Typed answers.** The vision model answers in JSON that is validated with Pydantic; a request
+  that hangs times out, and three failures in a row stop the scan and keep what it has.
+- **Robust input.** Frames are read sequentially (seeking is inaccurate in many camera codecs),
+  corrupt packets are skipped, and progress is saved after every clip.
 
 ## Quick start
 
+You need Python 3.12+, [uv](https://docs.astral.sh/uv/) and, for the second opinion,
+[Ollama](https://ollama.com). A GPU or Apple Silicon is recommended: YOLO runs on a CPU, the vision
+model is slow without one.
+
 ```bash
+git clone https://github.com/zinuhe/python-video-recognition.git
+cd python-video-recognition
 uv sync
+
+ollama pull qwen3-vl:8b-instruct     # the vision model for doubtful frames
+uv run video-recognition-web         # opens http://127.0.0.1:8150
 ```
 
-Optional: pull the vision model used for doubtful frames:
+`video-recognition-web` starts Ollama if it is not running, serves the UI and opens the browser;
+Ctrl-C stops both. YOLO's weights are downloaded on the first scan.
+
+## Using it
+
+- **Scan a folder.** Pick it in the folder browser (it shows how many of its clips were already
+  analyzed), choose the settings and follow the progress with an estimate of the time left.
+  Several folders can be queued at once.
+- **Review.** Every clip has a timeline: people above in violet, animals below in green, filled
+  when confirmed. Hover a thumbnail to play it, move along the timeline to scrub, and give your
+  own verdict with **✓ Sí hay** / **✕ No hay**. On a clip's page, `1` and `2` do the same and the
+  arrow keys open the previous or next clip.
+- **Correct the species.** On a clip's page, remove the animals the models got wrong or add the
+  right one; the statistics then use yours.
+- **Statistics.** Species by camera, by hour of the day (a heatmap) and by month, from Blink's
+  file and folder names (`HH-MM-SS_<Camera>_NNN.mp4` inside `YY-MM-DD` folders). Every number
+  links to its clips.
+- **Clean up.** Check several clips (Shift + click checks a range) and move them to the Trash from
+  the bar at the bottom of the window. Finder can put them back.
+- **Export** your reviews as CSV to measure accuracy, or use the JSON API documented at `/docs`.
+
+## Command line
 
 ```bash
-ollama pull qwen3-vl:8b-instruct
+uv run video-recognition /path/to/clips --vision -o results/report.json
 ```
 
-Start everything with one command. It starts Ollama if it is not running,
-serves the web UI at http://127.0.0.1:8150 and opens it in the browser;
-Ctrl-C stops the server, and Ollama too if this command started it:
+The report lists the white, discarded and unreadable clips, with the runs, species, vision answers
+and detection timeline of each. The main options (`--help` lists them all):
 
-```bash
-uv run video-recognition-web
-```
+| Option | Default | Meaning |
+|---|---|---|
+| `--every` | `1` | seconds between sampled frames |
+| `--min-seconds` | `5` | seconds a subject must be seen clearly in a row |
+| `--max-gap` | `2` | unseen seconds tolerated inside a run |
+| `--model` | `yolo11n.pt` | YOLO weights (`yolo11s/m/l/x.pt` are slower and more accurate) |
+| `--vision` | off | send doubtful frames to the vision model |
+| `--vision-model` | `qwen3-vl:8b-instruct` | Ollama model for doubtful frames |
+| `--motion` | off | second pass over discarded clips for small animals (needs `--vision`) |
+| `--motion-model` | `inkling-2-mini:26b-a5b-nvfp4` | Ollama model for those crops |
+| `--impossible` | `bear,cow,...` | animals that cannot be there; empty for none |
 
-Use `--no-browser`, `--no-ollama` or `--port` to change that. While changing
-the code, `--reload` restarts the server on every saved `.py` file (a scan in
-progress is stopped).
-
-Or run from the command line:
-
-```bash
-uv run video-recognition /path/to/videos --vision -o results/report.json
-```
-
-YOLO weights are downloaded on the first run. Use `--help` to see every
-option, such as the sampling interval, the confidence thresholds and the
-number of seconds required.
-
-YOLO misses animals that are only a few dozen pixels in a wide camera frame.
-`--motion` (a checkbox in the web UI) adds a second pass over the discarded
-videos: the regions that move are cropped at full resolution and sent to a
-second vision model (`--motion-model`, by default `inkling-2-mini:26b-a5b-nvfp4`;
-`ollama pull` it first). It finds those small animals but is much slower, so it
-is off by default.
-In the web UI, a finished scan that ran without it shows a button that runs
-only this second pass over its discarded videos, reusing the answers already
-stored; videos you reviewed by hand are skipped.
-
-Scans made before the detection bar existed have no dots. To add them:
-
-```bash
-uv run video-recognition-backfill
-```
-
-It runs YOLO again on each video (under half a second each) and reuses the
-vision answers already stored, so Ollama is not needed and no verdict
-changes. Videos that already have dots, and scans still running, are
-skipped, so it can be stopped and run again. `--data-dir` points it at
-another data folder, and `--limit` processes only that many videos.
-
-After adding a name to the impossible-animals list, the home page says how
-many videos already analyzed have it confirmed. To redo them with the
-current list:
-
-```bash
-uv run video-recognition-impossible
-```
-
-YOLO runs again and the stored vision answers are reused; the vision model is
-asked only about the frames that now need it (Ollama must be running for
-scans that used it). Reviews stay. `--dry-run` lists the videos without
-changing anything. `--all` also redoes videos where a listed species was only
-seen or named by the vision model, for after a change in the rule itself. On the command line, `--impossible` sets the list for one
-run (comma-separated; empty for none).
-
-## Output
-
-Each run produces a report with the **white**, **discarded** and **error**
-lists. For every video it records which categories were found, the longest
-run in which each one was seen and where that run starts, the species
-involved, what the vision model answered for each doubtful frame, and the
-second of every frame where something was detected. The
-web UI shows the same information visually and stores it, together with your
-reviews, in a local SQLite database.
+Two maintenance commands work on the web UI's database: `video-recognition-backfill` adds the
+timeline to scans made before it existed, and `video-recognition-impossible` redoes the clips that
+confirmed an animal later added to the impossible list. Both reuse the stored vision answers and
+keep your reviews. The database and thumbnails live in `./data`, or in
+`VIDEO_RECOGNITION_DATA_DIR`.
 
 ## Privacy and security
 
-- Models run locally: YOLO in-process, the vision model through a local Ollama
-  server.
-- The web UI listens only on `127.0.0.1`, rejects requests that come from
-  other websites, and only serves video files it has itself indexed.
-- Videos are read in place and never copied. Only small thumbnails are
-  stored. The only change ever made to a video is moving a discarded one to
-  the Trash when you ask for it.
-
-## Project layout
-
-```
-src/video_recognition/
-  frames.py      frame sampling (OpenCV)
-  detect.py      YOLO detection
-  vision.py      vision-model second opinion (Ollama)
-  aggregate.py   per-video rule: runs, white / discarded
-  pipeline.py    one video end to end, shared by CLI and web
-  cli.py         command line
-  web/           FastAPI app: JSON API, HTML views, background worker
-tests/           unit and web tests (no models needed)
-```
+- Both models run locally: YOLO in the process, the vision model in your own Ollama.
+- The web UI listens only on `127.0.0.1`, rejects requests from other sites and DNS rebinding,
+  and serves only the video files it indexed itself.
+- Clips are read in place and never copied; only small thumbnails are stored. The one change ever
+  made to a clip is moving it to the Trash when you ask.
 
 ## Development
 
 ```bash
-uv run ruff format . && uv run ruff check .
+uv run ruff format . && uv run ruff check . && uv run pytest
 ```
 
-```bash
-uv run pytest
-```
+## Troubleshooting
 
-The tests use synthetic videos and fake models, so they need neither YOLO
-weights nor Ollama.
+<details>
+<summary><b>Common problems and their fixes</b></summary>
 
-## Limitations
+- **"Ollama is not running":** start it with `ollama serve` or the menu bar app, or let
+  `video-recognition-web` start it (it does unless you pass `--no-ollama`).
+- **"model ... not available":** run the `ollama pull` command of the quick start.
+- **"vision model failed 3 frames in a row":** the scan stops and keeps what it has; check that
+  Ollama has enough memory, then start the scan again.
+- **Very slow scans:** most of the time goes to the vision model. Sampling less often
+  (`--every 2`) or leaving `--motion` off is much faster.
+- **The statistics show the camera as "?":** the file names do not follow Blink's
+  `HH-MM-SS_<Camera>_NNN.mp4` pattern.
+- **Port already in use:** `uv run video-recognition-web --port 8160`.
 
-- Accuracy depends on the footage. Very small, distant or night-time subjects
-  are often not seen clearly enough to count, by design.
-- The thresholds are a starting point. Review a sample of results in the web
-  UI and adjust them to your cameras.
-- Videos are processed one at a time, because the detector and the vision
-  model share the same GPU.
+</details>
+
+## Known limits
+
+- Very small, distant or night-time subjects are often not seen clearly enough to count, by
+  design. The thresholds are a starting point: review a sample and adjust them to your cameras.
+- Clips are processed one at a time, because the detector and the vision model share the GPU.
+- The statistics read the camera, hour and day from Blink's file and folder names.
+
+## License
+
+[MIT](LICENSE)
